@@ -26,7 +26,7 @@ AIエージェントはバイナリファイルの内容を推測する代わり
 ## インストール
 
 ```bash
-pip install gx3-cli-mcp
+python -m pip install -U gx3-cli-mcp
 ```
 
 Python 3.10以上が必要です。CLIには `gx3-cli`、MCPには `gx3-mcp-server` を使います。
@@ -45,26 +45,19 @@ gx3-cli guide --root demo.gx3
 
 ## GX Works3のラダーをSVGへ書き出す
 
-PyPIからインストールした v0.3.0 では、次の手順でSVGを保存できます。
+PyPI v0.4.0 からSVG専用コマンド `ladder-export-svg` を使えます。
 
 ```bash
-gx3-cli ladder-layout 001_LDDB.db --root demo.gx3 --format svg -o ladder.svg
+gx3-cli ladder-export-svg 001_LDDB.db --root demo.gx3 -o ladder.svg
 ```
 
 自分のプロジェクトでは `001_LDDB.db` を対象のプログラム名・POU名・LDDBファイル名に、
 `demo.gx3` を `.gx3` ファイルまたは展開フォルダに置き換えます。
 `--device M100` や `--pos-range 0-100` で回路を絞れます。
+
+v0.3.0 を使い続ける場合は
+`gx3-cli ladder-layout 001_LDDB.db --root demo.gx3 --format svg -o ladder.svg` でも出力できます。
 `--format svg` を省略すると座標JSONになります。
-
-### SVG専用コマンド（GitHubソース版）
-
-`ladder-export-svg` と専用MCPツール `gx3_ladder_export_svg` は PyPI v0.3.0 に含まれません。
-使う場合は別のPython仮想環境で、次のコミットを指定してインストールしてください。上と同じデモを使えます。
-
-```bash
-python -m pip install "gx3-cli-mcp @ https://github.com/purinzan/gx3-cli-mcp/archive/04716086baaf69bd0c9888dbb710520e97f61af6.tar.gz"
-gx3-cli ladder-export-svg 001_LDDB.db --root demo.gx3 -o ladder.svg
-```
 
 ## プロジェクトで使う
 
@@ -104,7 +97,7 @@ gx3-cli query-comment "clamp pressure" --root project.gx3
 | このコイルがOFFなのはなぜか？ | `trace-device`, `interlock-check` |
 | このデバイスはどこで書き込まれ、読み取られるか？ | `xref where-used`, `xref downstream` |
 | このプログラムは何をしているか？ | `rung-text`, `ladder-print`, `metrics` |
-| ラダーをSVG画像へ書き出したい | `ladder-layout PROGRAM --root PROJECT --format svg -o ladder.svg` |
+| ラダーをSVG画像へ書き出したい | `ladder-export-svg PROGRAM --root PROJECT -o ladder.svg` |
 | PLCの外部から何が来るか？ | `external-inputs`, `comm-refresh` |
 | 決して成立しない条件は何か？ | `dead-logic` |
 | 問題がありそうな箇所はどこか？ | `lint PROJECT`（重複コイル、複数の書き込み元、オペランド幅、型） |
@@ -125,11 +118,10 @@ gx3-cli query-comment "clamp pressure" --root project.gx3
 `"command": "python", "args": ["-m", "gx3cli.gx3_mcp_server"]` を使えます。
 サーバーは読み取り専用の解析ツールと、制限付きのコマンド実行機能を公開します。
 
-上記のGitHubソース版では、ラダーのSVG画像に専用ツール `gx3_ladder_export_svg` を使います。
+v0.4.0 から、ラダーのSVG画像に専用ツール `gx3_ladder_export_svg` を使います。
 `program`、`root` を指定し、必要なら `output`、`device`、`pos_range` を付けます。
 保存先は従来どおり `GX3_MCP_OUTPUT_DIR` 内に限定され、相対パスもそこを起点にします。
 `root` は展開フォルダを指定するか、展開キャッシュも制限内に収まるよう `.gx3` を出力ディレクトリ内に置きます。
-PyPI v0.3.0 でSVGを出す場合は、上記のCLI例を使ってください。
 回答内のTXTラダー図には `gx3_ladder_print` を使います。
 
 エージェントの操作方法は[エージェント利用ガイド（日本語）](docs/AGENT_USAGE_JA.md)を参照してください。

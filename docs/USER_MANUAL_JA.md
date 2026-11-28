@@ -73,7 +73,7 @@ gx3-cli xref build --root C:\path\to\project.gx3
 ## ラダーのSVG出力
 
 PyPI v0.3.0 では `gx3-cli ladder-layout PROGRAM --root project.gx3 --format svg -o ladder.svg` を使います。
-以下の専用コマンドとMCPツールは [GitHubソース版](../README.md#dedicated-svg-command-github-source-build) が必要です。
+以下の専用コマンドとMCPツールは PyPI v0.4.0 から使えます。
 
 `gx3-cli ladder-export-svg PROGRAM --root project.gx3 -o ladder.svg` で画像を保存します。
 `PROGRAM` はプログラム名・POU名または `001_LDDB.db` のようなファイル名です。

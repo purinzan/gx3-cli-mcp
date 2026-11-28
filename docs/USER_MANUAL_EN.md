@@ -78,7 +78,7 @@ When `--root` points at a `.gx3` file, the CLI extracts it into a local
 ## Ladder SVG Export
 
 With PyPI v0.3.0, run `gx3-cli ladder-layout PROGRAM --root project.gx3 --format svg -o ladder.svg`.
-The dedicated CLI and MCP names below require the [GitHub source build](../README.md#dedicated-svg-command-github-source-build).
+The dedicated CLI and MCP names below are available from PyPI v0.4.0.
 
 `gx3-cli ladder-export-svg PROGRAM --root project.gx3 -o ladder.svg` writes
 an SVG image using the existing ladder renderer. `PROGRAM` is a program/POU

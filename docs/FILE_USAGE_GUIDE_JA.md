@@ -305,8 +305,8 @@
 ## 解析結果を短く読む
 
 概要は `rung-text`、依存条件は `trace-device --compact`、図の確認は
-範囲を絞った `ladder-print` を使います。SVG画像の保存は、PyPI v0.3.0 では `ladder-layout --format svg`、
-[GitHubソース版](../README.md#dedicated-svg-command-github-source-build) では以下の `ladder-export-svg` を使います。
+範囲を絞った `ladder-print` を使います。SVG画像は、PyPI v0.3.0 では `ladder-layout --format svg` で保存できます。
+PyPI v0.4.0 からは、以下の `ladder-export-svg` を使います。
 以下のファイル名・デバイスは説明用です。
 
 ```powershell
