@@ -52,18 +52,27 @@ and why. That is the answer to "there are sixty commands, where do I start".
 
 ## Export a GX Works3 ladder as SVG
 
+This example works with the PyPI release (v0.3.0).
+
 ```bash
-gx3-cli ladder-export-svg 001_LDDB.db --root demo.gx3 -o ladder.svg
+gx3-cli ladder-layout 001_LDDB.db --root demo.gx3 --format svg -o ladder.svg
 ```
 
-This exports a ladder image from the demo above. For your own project, replace
-`001_LDDB.db` with its program/POU name or LDDB file name, and `demo.gx3` with
-your `.gx3` file or extracted folder. Use `--device M100` or `--pos-range 0-100`
-to narrow the rungs. Without `-o`, SVG is printed to stdout.
+For your own project, replace `001_LDDB.db` with its program/POU name or
+LDDB file name, and `demo.gx3` with your `.gx3` file or extracted folder.
+Use `--device M100` or `--pos-range 0-100` to narrow the rungs.
+Without `--format svg`, `ladder-layout` defaults to coordinate JSON.
 
-The executable is `gx3-cli`, with the flat command `ladder-export-svg`.
-The existing `gx3-cli ladder-layout PROGRAM --root PROJECT --format svg`
-produces the same SVG; `ladder-layout` still defaults to coordinate JSON.
+### Dedicated SVG command (GitHub source build)
+
+PyPI v0.3.0 does not expose `ladder-export-svg` or the
+`gx3_ladder_export_svg` MCP tool. To try them, install this pinned source
+build in a separate Python virtual environment, then use the same demo:
+
+```bash
+python -m pip install "gx3-cli-mcp @ https://github.com/purinzan/gx3-cli-mcp/archive/04716086baaf69bd0c9888dbb710520e97f61af6.tar.gz"
+gx3-cli ladder-export-svg 001_LDDB.db --root demo.gx3 -o ladder.svg
+```
 
 ## On a project
 
@@ -91,8 +100,8 @@ gx3-cli query-comment "clamp pressure" --root project.gx3
 ```
 
 Many commands accept `--format json` for scripting and `-o FILE` to write
-instead of print; check each command's `--help`. `ladder-export-svg` always
-exports SVG. `gx3-cli --help` lists the commands by group.
+instead of print; check each command's `--help`. `gx3-cli --help` lists the
+commands by group.
 
 Passing a `.gx3` extracts it to `.gx3_cache/<sha256>/` and analyses that copy.
 
@@ -103,7 +112,7 @@ Passing a `.gx3` extracts it to `.gx3_cache/<sha256>/` and analyses that copy.
 | Why is this coil off? | `trace-device`, `interlock-check` |
 | Where is this device written or read? | `xref where-used`, `xref downstream` |
 | What does this program do? | `rung-text`, `ladder-print`, `metrics` |
-| Export a ladder diagram as an SVG image | `ladder-export-svg PROGRAM --root PROJECT -o ladder.svg` |
+| Export a ladder diagram as an SVG image | `ladder-layout PROGRAM --root PROJECT --format svg -o ladder.svg` |
 | What comes from outside the PLC? | `external-inputs`, `comm-refresh` |
 | What can never be true? | `dead-logic` |
 | What looks wrong? | `lint PROJECT` (duplicate coils, multi-writer, operand widths, types) |
@@ -124,13 +133,12 @@ Or `"command": "python", "args": ["-m", "gx3cli.gx3_mcp_server"]` if your
 client cannot resolve console scripts from PATH. The server exposes read-only
 analysis tools and a restricted command runner.
 
-For ladder SVG images, use the dedicated `gx3_ladder_export_svg` tool with
+With the GitHub source build above, use the dedicated `gx3_ladder_export_svg` tool with
 `program`, `root`, and optionally `output`, `device`, or `pos_range`.
 Saved files stay under `GX3_MCP_OUTPUT_DIR` (relative paths start there).
 Use an extracted folder as `root`, or put a `.gx3` archive inside that output
 directory so its extraction cache also stays inside the boundary.
-The existing `gx3_run_command` routes remain available: `ladder-export-svg`
-or `ladder-layout` with `--format svg`; omit that format for coordinate JSON.
+On PyPI v0.3.0, use the CLI example above for SVG.
 For a TXT ladder diagram in an answer, use `gx3_ladder_print`.
 
 See [Agent usage guide (JA)](docs/AGENT_USAGE_JA.md) for how an agent should

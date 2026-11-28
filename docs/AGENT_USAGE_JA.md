@@ -22,7 +22,8 @@ Codex、Claude Code、Cursor などの AI エージェントから使う場合�
 
 ### 2. ラダーは図で示し、JSONを回路の説明として貼らない
 
-SVG画像の作成・保存を求められたら、専用ツール `gx3_ladder_export_svg` を使います。
+PyPI v0.3.0 では `gx3-cli ladder-layout PROGRAM --root project.gx3 --format svg -o ladder.svg` で画像を保存します。
+[GitHubソース版](../README.md#dedicated-svg-command-github-source-build) では、専用ツール `gx3_ladder_export_svg` を使います。
 CLIでは `gx3-cli ladder-export-svg PROGRAM --root project.gx3 -o ladder.svg` です。
 TXTで結線を説明する場合は、以下の手順を使います。
 

@@ -13,7 +13,7 @@ Other languages: [Japanese](USER_MANUAL_JA.md) / [Chinese](USER_MANUAL_ZH.md)
 - Searches device comments for startup, stop, alarm, manual, cycle, and state
   signals.
 - Traces coil enable conditions and shows nearby ladder evidence.
-- Exports GX Works3 ladder diagrams as SVG images with `ladder-export-svg`.
+- Exports GX Works3 ladder diagrams as SVG images with `ladder-layout --format svg`.
 - Exposes read-only analysis tools to AI agents through MCP.
 - Runs static checks such as duplicate coils, multi-writers, dead logic, and
   interlock possibilities.
@@ -70,12 +70,15 @@ When `--root` points at a `.gx3` file, the CLI extracts it into a local
 | Emit JSON for scripts | `gx3-cli query-device M100 --root project.gx3 --json` |
 | Trace coil conditions | `gx3-cli trace-device M100 --root project.gx3 --strict-logic --compact` |
 | Print ladder evidence | `gx3-cli ladder-print MAIN --root project.gx3 --device M100` |
-| Export a ladder SVG image | `gx3-cli ladder-export-svg PROGRAM --root project.gx3 -o ladder.svg` |
+| Export a ladder SVG image | `gx3-cli ladder-layout PROGRAM --root project.gx3 --format svg -o ladder.svg` |
 | Export coordinate JSON | `gx3-cli ladder-layout PROGRAM --root project.gx3 -o layout.json` |
 | Run static checks | `gx3-cli lint project.gx3` |
 | Create a support bundle | `gx3-cli support-bundle --root project.gx3 -o support.zip` |
 
 ## Ladder SVG Export
+
+With PyPI v0.3.0, run `gx3-cli ladder-layout PROGRAM --root project.gx3 --format svg -o ladder.svg`.
+The dedicated CLI and MCP names below require the [GitHub source build](../README.md#dedicated-svg-command-github-source-build).
 
 `gx3-cli ladder-export-svg PROGRAM --root project.gx3 -o ladder.svg` writes
 an SVG image using the existing ladder renderer. `PROGRAM` is a program/POU
