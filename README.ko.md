@@ -25,7 +25,7 @@ AI 에이전트는 바이너리 파일의 내용을 추측하는 대신 인덱�
 ## 설치
 
 ```bash
-pip install gx3-cli-mcp
+python -m pip install -U gx3-cli-mcp
 ```
 
 Python 3.10 이상이 필요합니다. `gx3-cli`와 `gx3-mcp-server`라는 두 콘솔 스크립트가 설치됩니다.
@@ -79,14 +79,14 @@ gx3-cli query-comment "clamp pressure" --root project.gx3
 | 이 코일이 OFF인 이유는 무엇인가요? | `trace-device`, `interlock-check` |
 | 이 디바이스의 값을 쓰거나 읽는 위치는 어디인가요? | `xref where-used`, `xref downstream` |
 | 이 프로그램은 어떤 일을 하나요? | `rung-text`, `ladder-print`, `metrics` |
-| 래더의 렁(회로)을 그림으로 보고 싶어요 | `ladder-layout PROGRAM --root PROJECT --format svg -o ladder.svg` |
+| 래더의 렁(회로)을 그림으로 보고 싶어요 | `ladder-export-svg PROGRAM --root PROJECT -o ladder.svg` |
 | PLC 외부에서 무엇이 들어오나요? | `external-inputs`, `comm-refresh` |
 | 절대로 참이 될 수 없는 조건은 무엇인가요? | `dead-logic` |
 | 문제가 있어 보이는 부분은 어디인가요? | `lint PROJECT`(중복 코일, 여러 쓰기 주체, 피연산자 폭, 자료형) |
 | 버전 사이에 무엇이 바뀌었나요? | `diff`, `semantic-diff` |
 | 프로젝트를 올바르게 읽었나요? | `roundtrip` |
 
-PyPI v0.3.0에서는 표의 `ladder-layout --format svg`를 사용하세요. 전용 명령은 [GitHub 소스 빌드 안내](README.md#dedicated-svg-command-github-source-build)를 참고하세요.
+전용 명령은 PyPI v0.4.0부터 제공됩니다. v0.3.0에서는 `ladder-layout --format svg`를 사용하세요.
 
 ## AI 에이전트와 함께 사용하기
 

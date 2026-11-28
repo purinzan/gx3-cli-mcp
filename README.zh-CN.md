@@ -24,7 +24,7 @@
 ## 安装
 
 ```bash
-pip install gx3-cli-mcp
+python -m pip install -U gx3-cli-mcp
 ```
 
 需要 Python 3.10 及以上。安装后提供两个命令行入口：`gx3-cli` 和 `gx3-mcp-server`。
@@ -78,14 +78,14 @@ gx3-cli query-comment "clamp pressure" --root project.gx3
 | 这个线圈为什么是 OFF？ | `trace-device`、`interlock-check` |
 | 这个软元件在哪里被写入或读取？ | `xref where-used`、`xref downstream` |
 | 这个程序到底在做什么？ | `rung-text`、`ladder-print`、`metrics` |
-| 把梯级画成图给我看 | `ladder-layout PROGRAM --root PROJECT --format svg -o ladder.svg` |
+| 把梯级画成图给我看 | `ladder-export-svg PROGRAM --root PROJECT -o ladder.svg` |
 | 哪些条件来自 PLC 外部？ | `external-inputs`、`comm-refresh` |
 | 哪些分支永远不可能成立？ | `dead-logic` |
 | 哪里看起来有问题？ | `lint PROJECT`（重复线圈、多重写入、操作数位宽、类型） |
 | 两个版本之间改了什么？ | `diff`、`semantic-diff` |
 | 工程是否被正确读取了？ | `roundtrip` |
 
-PyPI v0.3.0 请使用表中的 `ladder-layout --format svg`；专用命令见 [GitHub 源码版说明](README.md#dedicated-svg-command-github-source-build)。
+专用命令从 PyPI v0.4.0 起可用；v0.3.0 请使用 `ladder-layout --format svg`。
 
 ## 配合 AI Agent 使用
 
