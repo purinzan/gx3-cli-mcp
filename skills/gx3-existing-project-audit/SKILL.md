@@ -56,7 +56,8 @@ and uncertainty. Prefer concrete devices and comments over speculation.
 - For large diagrams, use `ladder-print <PROGRAM_OR_LDDB> --root <project> -o <FILE>`
   and read the relevant lines from the saved file. Client-side output truncation
   is not proof that the CLI failed; inspect the full output and error separately.
-- For an SVG ladder image, use `gx3-cli ladder-export-svg <PROGRAM_OR_LDDB> --root <project> -o ladder.svg`
+- On PyPI v0.3.0, export SVG with `gx3-cli ladder-layout <PROGRAM_OR_LDDB> --root <project> --format svg -o ladder.svg`.
+  With the [GitHub source build](../../README.md#dedicated-svg-command-github-source-build), use `gx3-cli ladder-export-svg <PROGRAM_OR_LDDB> --root <project> -o ladder.svg`
   or MCP `gx3_ladder_export_svg`. The MCP `output` stays inside `GX3_MCP_OUTPUT_DIR`.
   For MCP, use an extracted root or keep the archive inside that output directory
   so its extraction cache does not cross the existing write boundary.

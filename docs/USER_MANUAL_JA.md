@@ -64,13 +64,16 @@ gx3-cli xref build --root C:\path\to\project.gx3
 | 現在値を読む | `gx3-cli live-read --ip <PLC_IP> --port 5000 --device D1000 --count 10 --type word` |
 | 現在値をラダー根拠へ重ねる | `gx3-cli ladder-print MAIN --root project.gx3 --device M100 --live-values live.json` |
 | GX 印刷風のラダー根拠を見る | `gx3-cli ladder-print <PROGRAM_OR_LDDB> --root project.gx3 --device M100` |
-| ラダーをSVG画像へ書き出す | `gx3-cli ladder-export-svg <PROGRAM_OR_LDDB> --root project.gx3 -o ladder.svg` |
+| ラダーをSVG画像へ書き出す | `gx3-cli ladder-layout <PROGRAM_OR_LDDB> --root project.gx3 --format svg -o ladder.svg` |
 | ビューア向けの座標JSONを出す | `gx3-cli ladder-layout <PROGRAM_OR_LDDB> --root project.gx3 -o layout.json` |
 | 2 つのコイルが同時 ON 可能か静的確認する | `gx3-cli interlock-check M100 M200 --root project.gx3` |
 | 静的チェックを走らせる | `gx3-cli lint project.gx3` |
 | サポート用の診断 ZIP を作る | `gx3-cli support-bundle --root project.gx3 -o support.zip` |
 
 ## ラダーのSVG出力
+
+PyPI v0.3.0 では `gx3-cli ladder-layout PROGRAM --root project.gx3 --format svg -o ladder.svg` を使います。
+以下の専用コマンドとMCPツールは [GitHubソース版](../README.md#dedicated-svg-command-github-source-build) が必要です。
 
 `gx3-cli ladder-export-svg PROGRAM --root project.gx3 -o ladder.svg` で画像を保存します。
 `PROGRAM` はプログラム名・POU名または `001_LDDB.db` のようなファイル名です。
