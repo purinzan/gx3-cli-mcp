@@ -124,6 +124,28 @@ gx3-cli xref downstream M43 --root project.gx3
 
 MCP では typed tool を優先します。
 
+
+### MCPだけでSQLiteを初期化する（展開済みプロジェクト）
+
+MCPを起動後、汎用ツール `gx3_run_command` で次のリクエストを1回実行します。
+別ターミナルでの `index-lite build` / `xref build` は不要です。
+
+```json
+{"name":"gx3_run_command","arguments":{"command":"workspace","root":"/absolute/path/to/extracted-project","args":["--root","/absolute/path/to/extracted-project","--prepare","--format","json"]}}
+```
+
+`index` と `xref` の `state` がどちらも `ready` になったら、
+`gx3_xref_where_used` や `gx3_device_map` を呼び出せます。
+MCP子プロセスのSQLiteは `GX3_MCP_OUTPUT_DIR/workspaces/<project-id>/` に保存されます。
+`project-id` は正規化したプロジェクトの絶対パスから決定されるSHA-256です。
+同じ入力なら再利用し、入力やdecoder/build契約が変われば既存の検証規則に従います。
+MCPを再起動した後も同じ出力ディレクトリを設定してください。
+
+この保存先ルールはMCPのsandbox内だけに適用されます。通常のCLIは従来の
+`.gx3_index` を維持します。展開済みのGX3プロジェクトを対象とし、
+MCPが元プロジェクトやその隣へSQLiteを作成することはありません。
+
+
 | MCP tool | 対応 CLI |
 |---|---|
 | `gx3_trace_device` | `trace-device` |
