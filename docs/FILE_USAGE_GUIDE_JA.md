@@ -143,6 +143,8 @@
 |---|---|---|---|
 | `gx3_mcp_server.py` | `gx3-mcp-server` | MCP 本体 | AI クライアントから GX3 解析 tool を呼ぶ。プロジェクトを書き換えるコマンドとローカル生成系は公開しない。`live-read` はコマンド名ではなく**モード語**で判定し、接続を開かない `explain` / `replay` / `modes` だけを許可する（`gx3_explain_snapshot` / `gx3_replay_capture`）。 |
 | `gx3_mcp_fs_guard.py` | internal | MCP subprocess only | MCP が起動した Python のファイル作成・変更を `GX3_MCP_OUTPUT_DIR` 内へ閉じ込め、外部 SQLite を読み取り専用にする。 |
+| `gx3_mcp_child.py` | internal | MCP guarded child | Python起動フックとの競合があってもCLI処理前にsandboxを導入し、Python子プロセスも保護付きで起動する。 |
+| `gx3_mcp_workspace_path.py` | internal | MCP SQLite workspace | プロジェクト別SQLite保存先をsandbox配下へ統一し、symlinkによる別プロジェクト衝突を拒否する。 |
 | `gx3_cli.py` | `gx3-cli` | `gx3_run_command` | CLI dispatcher、help/list、query 系ラッパー。 |
 | `gx3_doctor.py` | `doctor` | `gx3_run_command` | 解析対象、index、xref DB、link-map の状態確認。 |
 | `gx3_doctor_acceptance.py` | `doctor-acceptance` | `gx3_run_command` | #135 のDoctor project-health初期受入12項目について、実装・根拠テスト・残件を出す。`Closeable: yes` なら初期受入を閉じられる。 |
@@ -252,6 +254,7 @@
 |---|---|
 | `test_gx3_mcp_server.py` | MCP initialize/tools/list、変更系コマンド拒否。 |
 | `test_gx3_mcp_filesystem.py` | #94 の filesystem sandbox。既存ファイル上書き、相対 traversal、symlink、xref/index-lite の出力 alias、typed tool を実 MCP 呼び出しで検査する。 |
+| `test_gx3_mcp_workspace.py` | MCPでの保存先統一、別CWD・再起動・入力更新・decoder更新を実MCP経路で検査する。 |
 | `test_gx3_data_flow.py` | MOV/DMOV/BMOV、read-modify-write、未知/部分解析の value-flow 回帰。 |
 | `test_gx3_dependency_flow_topology.py` | dependency-flow が暗黙 horizontal gap、左母線推定、driver sink 越しの逆流を依存に混ぜないこと。 |
 | `test_gx3_cli_issue_polish.py` | JSON 出力、同義語検索、カテゴリ別ヘルプ、`--no-color`。 |
