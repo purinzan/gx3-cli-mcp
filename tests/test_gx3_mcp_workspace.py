@@ -193,11 +193,11 @@ def test_real_mcp_cold_start_reuse_and_stale_refresh() -> None:
             output, second_cwd, "gx3_device_map",
             {"root": str(root), "types": "M"},
         )
-        assert "M" in device_map and "no rows" not in device_map.lower(), device_map
+        assert "device_type" in device_map and "density_pct" in device_map and "no rows" not in device_map.lower(), device_map
 
         # A different server process, different cwd and unchanged input reuse both.
         second = _prepare(output, second_cwd, root)
-        assert second["ready"] if "ready" in second else True
+        assert second["index"]["state"] == second["xref"]["state"] == "ready", second
         assert second["built"] == [] and second["reused"] == ["index", "xref"], second
         assert Path(second["index"]["path"]) == index
         assert _source_hashes(root) == original
