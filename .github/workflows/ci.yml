@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest] # Temporary local-test source-export job; restore after download
+        os: [windows-latest, ubuntu-latest, macos-latest]
         python-version: ["3.10", "3.12"]
 
     steps:
@@ -74,12 +74,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: gx3-cli-mcp-wheel
-          # Temporary source snapshot for local-only software tests. The Run tests
-          # step above stays disabled under the owner's policy; revert after
-          # downloading and completing the local checkout validation.
-          path: |
-            .
-            !.git/**
-            !build/**
-            !**/__pycache__/**
-            !*.egg-info/**
+          path: dist/*.whl
