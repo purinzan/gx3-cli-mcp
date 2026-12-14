@@ -240,6 +240,53 @@ def test_typed_tool_uses_the_same_boundary() -> None:
         assert protected.read_text(encoding="utf-8") == "keep me"
 
 
+
+def test_existing_outside_sqlite_file_cannot_be_overwritten() -> None:
+    # A shadowing sitecustomize.py can silently prevent startup bootstrap.
+    # Assert the actual MCP invocation protects pre-existing files too, not
+    # merely paths that do not exist yet.
+    with tempfile.TemporaryDirectory() as tmp:
+        work = Path(tmp)
+        sandbox = work / "mcp-output"
+        outside = work / "existing.sqlite"
+        outside.write_bytes(b"DO NOT TOUCH")
+        root = project(work)
+
+        with mcp_output(sandbox):
+            index = generic("index-lite", ["build", "--out", str(outside)], root)
+            xref = generic("xref", ["build", "--db", str(outside)], root)
+
+        assert index["isError"] is True, text(index)
+        assert xref["isError"] is True, text(xref)
+        assert outside.read_bytes() == b"DO NOT TOUCH"
+
+
+def test_guarded_python_child_cannot_escape_even_with_shadowed_sitecustomize() -> None:
+    # The MCP child installs the guard explicitly, including in Python
+    # subprocesses; an unrelated sitecustomize on sys.path cannot disable it.
+    with tempfile.TemporaryDirectory() as tmp:
+        work = Path(tmp)
+        sandbox = work / "mcp-output"
+        sandbox.mkdir()
+        escaped = work / "nested.txt"
+        code = (
+            "import subprocess, sys\n"
+            "nested = subprocess.run([sys.executable, '-c', "
+            + repr("from pathlib import Path; Path(" + repr(str(escaped)) + ").write_text('escaped')")
+            + "], capture_output=True, text=True)\n"
+            "assert nested.returncode != 0\n"
+        )
+        env = dict(os.environ)
+        env["GX3_MCP_SANDBOX_ROOT"] = str(sandbox)
+        env["GX3_MCP_OUTPUT_DIR"] = str(sandbox)
+        completed = subprocess.run(
+            [sys.executable, "-m", "gx3cli.gx3_mcp_child", "--code", code],
+            env=env, capture_output=True, text=True, timeout=20,
+        )
+        assert completed.returncode == 0, completed.stderr
+        assert not escaped.exists()
+
+
 def main() -> int:
     test_support_bundle_cannot_overwrite_an_outside_file()
     test_relative_traversal_cannot_escape_the_output_directory()
@@ -249,6 +296,8 @@ def main() -> int:
     test_index_lite_out_alias_cannot_escape()
     test_tempfile_refusal_precedes_platform_collision_retry()
     test_typed_tool_uses_the_same_boundary()
+    test_existing_outside_sqlite_file_cannot_be_overwritten()
+    test_guarded_python_child_cannot_escape_even_with_shadowed_sitecustomize()
     print("MCP filesystem sandbox checks passed")
     return 0
 

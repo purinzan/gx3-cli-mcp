@@ -26,6 +26,7 @@ from gx3cli.gx3_project_paths import (
     resolve_project_root,
 )
 from gx3cli.gx3_version import version_line
+from gx3cli.gx3_mcp_workspace_path import mcp_workspace_dir
 
 
 PACKAGE = "gx3cli"
@@ -202,7 +203,15 @@ def run_module_in_process(module_name: str, args: list[str]) -> int:
         except TypeError:
             result = main_func()
     except SystemExit as exc:
-        return int(exc.code or 0) if isinstance(exc.code, int) else 1
+        if exc.code is None:
+            return 0
+        if isinstance(exc.code, int):
+            return exc.code
+        # Python normally prints a string SystemExit message when run as a
+        # subprocess. Preserve it now that MCP dispatches modules in-process;
+        # otherwise a blocked write is reduced to a misleading bare exit=1.
+        print(str(exc.code), file=sys.stderr)
+        return 1
     finally:
         sys.argv = old_argv
     return int(result or 0)
@@ -215,6 +224,14 @@ def run_python_script(script: str, args: list[str], root: str | None = None) -> 
     if not (BASE_DIR / f"{module_name}.py").exists():
         print(f"missing command module: {module_name}", file=sys.stderr)
         return 2
+    if os.environ.get("GX3_MCP_SANDBOX_ROOT"):
+        # The explicit MCP child installed the write guard before importing
+        # gx3_cli. Dispatch in-process so nested Python startup hooks cannot
+        # skip that guard in another interpreter.
+        from gx3cli.gx3_mcp_fs_guard import guard_installed
+        if not guard_installed():
+            raise RuntimeError("MCP subprocess guard is not installed")
+        return run_module_in_process(module_name, args)
     completed = subprocess.run(
         [sys.executable, "-m", f"{PACKAGE}.{module_name}", *args],
         env=python_env(root),
@@ -253,6 +270,9 @@ def index_db_for_root(root: str) -> str:
     if name.startswith("_extracted_"):
         name = name[len("_extracted_") :]
     label = re.sub(r"[^A-Za-z0-9_.-]+", "_", name).strip("_") or "project"
+    mcp_dir = mcp_workspace_dir(root_path)
+    if mcp_dir is not None:
+        return str(mcp_dir / f"{label}.sqlite")
     return str(Path(".gx3_index") / f"{label}.sqlite")
 
 

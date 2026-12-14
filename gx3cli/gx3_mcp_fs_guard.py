@@ -326,9 +326,28 @@ def _install_subprocess_guard() -> None:
         text_args = [os.fsdecode(os.fspath(item)) for item in args[1:] if isinstance(item, (str, bytes, os.PathLike))]
         if any(item in {"-S", "-I", "-E"} for item in text_args):
             raise PermissionError("MCP filesystem sandbox blocked Python flags that bypass sandbox bootstrap")
-        return original_popen(args, *pargs, **kwargs)
+        # An unrelated sitecustomize.py can shadow our bootstrap. Run every
+        # nested Python child through an explicit entrypoint which installs
+        # the guard before executing the requested module/code.
+        if text_args[:2] == ["-m", "gx3cli.gx3_mcp_child"]:
+            child_args = args
+        elif len(text_args) >= 2 and text_args[0] == "-m":
+            child_args = [args[0], "-m", "gx3cli.gx3_mcp_child", "--module", *text_args[1:]]
+        elif len(text_args) >= 2 and text_args[0] == "-c":
+            child_args = [args[0], "-m", "gx3cli.gx3_mcp_child", "--code", *text_args[1:]]
+        else:
+            raise PermissionError("MCP filesystem sandbox requires guarded Python -m/-c subprocesses")
+        child_env = kwargs.get("env")
+        if child_env is not None and child_env.get(SANDBOX_ENV) != str(_ROOT):
+            raise PermissionError("MCP filesystem sandbox forbids removing the child sandbox")
+        return original_popen(child_args, *pargs, **kwargs)
 
     subprocess.Popen = popen
+
+
+def guard_installed() -> bool:
+    """Whether this interpreter has actually installed the MCP write guards."""
+    return _INSTALLED
 
 
 def install_from_env() -> None:

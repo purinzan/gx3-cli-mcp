@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
-from gx3cli.gx3_cli import COMMANDS, PACKAGE, cli_argv, python_env
+from gx3cli.gx3_cli import COMMANDS, PACKAGE, module_argv, python_env
 from gx3cli.gx3_project_paths import LEGACY_ROOT_ENV, ROOT_ENV
 from gx3cli.gx3_version import package_version, version_line
 
@@ -772,7 +772,7 @@ def run_cli(command: str, args: list[str], root: str | None, timeout_seconds: in
 
     try:
         completed = subprocess.run(
-            cli_argv([command, *prepared_args]),
+            module_argv("gx3_mcp_child", [command, *prepared_args]),
             env=env,
             cwd=str(output_dir),
             capture_output=True,

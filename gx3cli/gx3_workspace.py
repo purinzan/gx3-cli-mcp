@@ -30,6 +30,7 @@ from typing import Any, Callable
 from urllib.parse import quote
 
 from gx3cli.gx3_cli import project_label_from_root
+from gx3cli.gx3_mcp_workspace_path import mcp_workspace_dir
 from gx3cli.gx3_index_lite import DEVICE_NAMING, external_dependency_problem
 from gx3cli.gx3_input_identity import fingerprint, short
 from gx3cli.gx3_index_build import BUILD_CONTRACT
@@ -109,6 +110,10 @@ def candidate_dirs(root: Path) -> list[Path]:
     existed is found rather than silently rebuilt next to it.
     """
     root = Path(root).resolve()
+    mcp_dir = mcp_workspace_dir(root)
+    if mcp_dir is not None:
+        # MCP indexes may neither be created nor discovered outside its sandbox.
+        return [mcp_dir]
     out: list[Path] = []
     for candidate in (
         root.parent / INDEX_DIR_NAME,
