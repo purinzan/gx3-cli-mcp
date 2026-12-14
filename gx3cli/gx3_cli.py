@@ -26,6 +26,7 @@ from gx3cli.gx3_project_paths import (
     resolve_project_root,
 )
 from gx3cli.gx3_version import version_line
+from gx3cli.gx3_mcp_workspace_path import mcp_workspace_dir
 
 
 PACKAGE = "gx3cli"
@@ -253,6 +254,9 @@ def index_db_for_root(root: str) -> str:
     if name.startswith("_extracted_"):
         name = name[len("_extracted_") :]
     label = re.sub(r"[^A-Za-z0-9_.-]+", "_", name).strip("_") or "project"
+    mcp_dir = mcp_workspace_dir(root_path)
+    if mcp_dir is not None:
+        return str(mcp_dir / f"{label}.sqlite")
     return str(Path(".gx3_index") / f"{label}.sqlite")
 
 

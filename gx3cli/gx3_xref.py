@@ -41,6 +41,7 @@ from gx3cli.gx3_intermediate_tool import read_ladder_rows
 from gx3cli.gx3_program_map import load_program_map
 from gx3cli.gx3_version import package_version
 from gx3cli.gx3_project_paths import default_project_root
+from gx3cli.gx3_mcp_workspace_path import mcp_workspace_dir
 from gx3cli.review_gx3_project import extract_title, load_comments_for_root
 from gx3cli.extract_hmi_build_info import CommentInfo
 from gx3cli.gx3_label_resolve import load_label_resolver
@@ -250,6 +251,9 @@ def default_db_path(root: Path) -> Path:
     if name.startswith("_extracted_"):
         name = name[len("_extracted_") :]
     label = re.sub(r"[^A-Za-z0-9_.-]+", "_", name).strip("_") or "project"
+    mcp_dir = mcp_workspace_dir(root)
+    if mcp_dir is not None:
+        return mcp_dir / f"{label}_xref.sqlite"
     return Path(".gx3_index") / f"{label}_xref.sqlite"
 
 

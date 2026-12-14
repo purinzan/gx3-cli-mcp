@@ -20,6 +20,7 @@ from gx3cli.gx3_external_inputs import collect_external_inputs, load_refresh_are
 from gx3cli.gx3_input_identity import dependency_snapshot, fingerprint, mismatch_message
 from gx3cli.gx3_version import package_version
 from gx3cli.gx3_project_paths import default_comm_prefix, default_project_root
+from gx3cli.gx3_mcp_workspace_path import mcp_workspace_dir
 from gx3cli.review_gx3_project import comment_for_device, load_comments_for_root, load_rows
 from gx3cli.gx3_output import add_format_alias, fold_format_alias
 from gx3cli.gx3_analysis_state import AnalysisState, NOT_EVALUATED, SEMANTICS
@@ -52,6 +53,10 @@ def default_project_label(root: Path | None = None) -> str:
 
 
 def default_db_path(root: Path | None = None) -> str:
+    project = root if root is not None else default_project_root()
+    mcp_dir = mcp_workspace_dir(project)
+    if mcp_dir is not None:
+        return str(mcp_dir / f"{default_project_label(project)}.sqlite")
     return str(Path(".gx3_index") / f"{default_project_label(root)}.sqlite")
 
 
