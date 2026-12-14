@@ -108,6 +108,44 @@ def test_untrusted_mcp_environment_or_symlink_fails_closed() -> None:
                 raise AssertionError("workspace symlink escape was accepted")
 
 
+
+def test_in_sandbox_symlinks_cannot_alias_another_project() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        work = Path(tmp)
+        output = work / "mcp-output"
+        other = output / "other"
+        root = work / "project"
+        output.mkdir()
+        other.mkdir()
+        root.mkdir()
+        workspace_base = output / "workspaces"
+        try:
+            workspace_base.symlink_to(other, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            return  # Windows may require Developer Mode for symlinks
+        with isolated_environment(output, output):
+            try:
+                mcp_workspace_dir(root)
+            except PermissionError:
+                pass
+            else:
+                raise AssertionError("in-sandbox workspace alias accepted")
+        workspace_base.unlink()
+        workspace_base.mkdir()
+        with isolated_environment(output, output):
+            project_dir = mcp_workspace_dir(root)
+        assert project_dir is not None
+        project_dir.symlink_to(other, target_is_directory=True)
+        with isolated_environment(output, output):
+            try:
+                mcp_workspace_dir(root)
+            except PermissionError:
+                pass
+            else:
+                raise AssertionError("in-sandbox project-ID alias accepted")
+
+
+
 def _mcp_call(output: Path, cwd: Path, name: str, arguments: dict[str, object]) -> str:
     """Start a fresh real stdio MCP server for every request."""
     env = dict(os.environ)
@@ -227,6 +265,7 @@ def main() -> int:
     test_regular_cli_keeps_existing_locations()
     test_mcp_consumers_agree_on_an_isolated_directory()
     test_untrusted_mcp_environment_or_symlink_fails_closed()
+    test_in_sandbox_symlinks_cannot_alias_another_project()
     test_real_mcp_cold_start_reuse_and_stale_refresh()
     print("MCP SQLite workspace checks passed")
     return 0
