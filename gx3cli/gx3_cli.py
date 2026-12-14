@@ -203,7 +203,15 @@ def run_module_in_process(module_name: str, args: list[str]) -> int:
         except TypeError:
             result = main_func()
     except SystemExit as exc:
-        return int(exc.code or 0) if isinstance(exc.code, int) else 1
+        if exc.code is None:
+            return 0
+        if isinstance(exc.code, int):
+            return exc.code
+        # Python normally prints a string SystemExit message when run as a
+        # subprocess. Preserve it now that MCP dispatches modules in-process;
+        # otherwise a blocked write is reduced to a misleading bare exit=1.
+        print(str(exc.code), file=sys.stderr)
+        return 1
     finally:
         sys.argv = old_argv
     return int(result or 0)
