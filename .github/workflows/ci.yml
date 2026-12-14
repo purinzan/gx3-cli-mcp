@@ -74,4 +74,12 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: gx3-cli-mcp-wheel
-          path: dist/*.whl
+          # Temporary source snapshot for local-only software tests. The Run tests
+          # step above stays disabled under the owner's policy; revert after
+          # downloading and completing the local checkout validation.
+          path: |
+            .
+            !.git/**
+            !build/**
+            !**/__pycache__/**
+            !*.egg-info/**
