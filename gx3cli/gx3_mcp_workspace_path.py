@@ -33,9 +33,12 @@ def mcp_workspace_dir(root: Path) -> Path | None:
     canonical_root = Path(root).expanduser().resolve(strict=False)
     identity = os.path.normcase(str(canonical_root)).encode("utf-8")
     project_id = hashlib.sha256(identity).hexdigest()
-    result = output / "workspaces" / project_id
-    # A pre-existing workspaces symlink or project-id symlink must not redirect
-    # even read-only index lookups out of the sandbox.
+    workspaces = output / "workspaces"
+    result = workspaces / project_id
+    # A symlink pointing elsewhere *inside* the sandbox could also cause two
+    # different projects to overwrite each other's SQLite databases.
+    if workspaces.is_symlink() or result.is_symlink():
+        raise PermissionError("MCP workspace path may not contain symlinks")
     if not result.resolve(strict=False).is_relative_to(output):
         raise PermissionError("MCP index path escapes the output sandbox")
     return result
