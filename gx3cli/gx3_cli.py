@@ -216,6 +216,14 @@ def run_python_script(script: str, args: list[str], root: str | None = None) -> 
     if not (BASE_DIR / f"{module_name}.py").exists():
         print(f"missing command module: {module_name}", file=sys.stderr)
         return 2
+    if os.environ.get("GX3_MCP_SANDBOX_ROOT"):
+        # The explicit MCP child installed the write guard before importing
+        # gx3_cli. Dispatch in-process so nested Python startup hooks cannot
+        # skip that guard in another interpreter.
+        from gx3cli.gx3_mcp_fs_guard import guard_installed
+        if not guard_installed():
+            raise RuntimeError("MCP subprocess guard is not installed")
+        return run_module_in_process(module_name, args)
     completed = subprocess.run(
         [sys.executable, "-m", f"{PACKAGE}.{module_name}", *args],
         env=python_env(root),
