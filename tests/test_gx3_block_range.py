@@ -334,6 +334,7 @@ def test_real_lite_queries_do_not_prove_st_only_devices_unused() -> None:
     from test_gx3_shared_reach import write_program
     from gx3cli.gx3_intermediate_tool import generate_rung
     from gx3cli.gx3_workspace import prepare
+    from gx3cli.gx3_mcp_workspace_path import mcp_workspace_dir
 
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp) / "project"
@@ -378,8 +379,14 @@ def test_real_lite_queries_do_not_prove_st_only_devices_unused() -> None:
         assert "not verified free allocations" in wrapper.stdout
 
         sandbox = Path(tmp) / "mcp-output"
-        (sandbox / ".gx3_index").mkdir(parents=True)
-        shutil.copyfile(built.index.path, sandbox / ".gx3_index" / "project.sqlite")
+        # Typed MCP tools use project-isolated SQLite paths inside the
+        # output sandbox, not the legacy cwd-level .gx3_index.
+        with patch.dict(os.environ, {"GX3_MCP_OUTPUT_DIR": str(sandbox),
+                                     "GX3_MCP_SANDBOX_ROOT": str(sandbox)}):
+            index_dir = mcp_workspace_dir(root)
+        assert index_dir is not None
+        index_dir.mkdir(parents=True)
+        shutil.copyfile(built.index.path, index_dir / "project.sqlite")
         with patch.dict(os.environ, {"GX3_MCP_OUTPUT_DIR": str(sandbox)}):
             for name, arguments in (
                 ("gx3_run_command", {"command": "device-map", "root": str(root),
