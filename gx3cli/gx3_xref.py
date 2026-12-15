@@ -83,7 +83,8 @@ DEVICE_NAME_RE = re.compile(r"^([A-Z]+)(\d+)$", re.IGNORECASE)
 # v8 preserves LD block/operation/element locations instead of dropping them.
 # v12 stores comments for each covered device, not only the named base.
 # v13 counts each BMOV/FMOV digit group in bit devices, independently per operand.
-XREF_DECODER = "arg-decode-digit-blocks-13"
+# v14 resolves A32 symbolic comparisons and records relative indexed counts.
+XREF_DECODER = "arg-decode-qualified-14"
 
 
 def stamp_decoder(con: sqlite3.Connection, root: Path | None = None) -> None:

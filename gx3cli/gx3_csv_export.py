@@ -16,7 +16,9 @@ from collections import defaultdict
 from pathlib import Path
 
 from gx3cli.gx3_comment_store import read_comment_records, preferred_text
-from gx3cli.gx3_format import build_format_inventory
+from gx3cli.gx3_format import build_format_inventory, enumerate_inline_st_sources
+from gx3cli.gx3_native_csv import unknown_instruction_evidence
+from gx3cli.gx3_intermediate_tool import normalize_guid, pcode_path_for_stepinfo, pcode_record_for_guid
 from gx3cli.gx3_input_identity import fingerprint
 from gx3cli.gx3_intermediate_tool import read_ladder_rows, find_stepinfo_map
 from gx3cli.gx3_native_csv import export_program, cpu_heading, COLUMNS, native_comment_record
@@ -39,6 +41,8 @@ LIMITS = [
     'Conditions are static evidence; jump/loop execution, runtime addresses and previous scans are not simulated.',
     'COMMENT.csv follows the UTF-16 tab-delimited comment layout; GX Works3 import has not been executed.',
     'Unknown/local/high-address comment records and non-LD programs are listed as exclusions.',
+    'inline_st.csv contains visible assignment candidates, including possible literals and comments.',
+    'unknown_instructions.csv lists operand matches for review. Matches do not establish opcode semantics.',
     'Label rows are decoded metadata, not a reconstructed GX Works3 Global.csv.',
 ]
 
@@ -120,9 +124,9 @@ def export_csv(source: Path, destination: Path, *, kind='all', program='', proje
             if program and not selected:raise ValueError(f'program not found: {program}')
             if not selected and format=='gxworks3':raise ValueError('no LD programs to export')
             if not selected:issues.append({'scope':'ladder','location':'','reason':'no LD programs to export'})
-            stepinfo=find_stepinfo_map(root,raw_rows) if format=='gxworks3' else {}
+            stepinfo=find_stepinfo_map(root,raw_rows)
             heading=cpu_heading(root) if format=='gxworks3' else ''
-            sections=[];pointers=[];wiring=[]
+            sections=[];pointers=[];wiring=[];inline=[];unknown=[]
             for number,db in enumerate(selected,1):
                 decoded=[];label=pm.label(db)
                 if format=='gxworks3':
@@ -134,10 +138,52 @@ def export_csv(source: Path, destination: Path, *, kind='all', program='', proje
                     write_rows(stage/filename,[[name],['機種情報:',heading],COLUMNS,*native])
                     files.append({'file':filename,'rows':len(native),'instructions':count,'program':label,'lddb':db,'format':'gxworks3-ladder'})
                     continue
+                # Drawing annotations may survive without matching converted code.
+                # Read them from raw blocks, including rows skipped by load_rows.
+                drawings = {r.pos: r for r in groups[db]}
+                binary = None
+                if db in stepinfo:
+                    try:
+                        path = pcode_path_for_stepinfo(root, stepinfo[db])
+                        if path.is_file():
+                            binary = path.read_bytes()
+                    except (OSError, ValueError) as exc:
+                        issues.append(dict(scope=db, location='', reason=str(exc)))
                 for raw in raw_rows[db]:
+                    pos = raw['pos']
                     if int(raw['blocktype']) in {1,2}:
-                        sections.append({'program':label,'lddb':db,'block_pos':raw['pos'],
+                        sections.append({'program':label,'lddb':db,'block_pos':pos,
                                          'text':extract_title(str(raw['data']))})
+                        continue
+                    if int(raw['blocktype']) != 0:
+                        continue
+                    data = str(raw['data'])
+                    for n, y in parse_pointers(data):
+                        pointers.append(dict(program=label, lddb=db, block_pos=pos, y=y, pointer=f'P{n}'))
+                    for source in enumerate_inline_st_sources({db: [raw]}):
+                        refs = [[r.symbol, r.access] for r in source.references]
+                        inline.append(dict(program=label, lddb=db, block_pos=pos,
+                                           location=source.source_location, text=source.text,
+                                           coverage=source.coverage, references_json=json.dumps(refs, ensure_ascii=False)))
+                        issues.append(dict(scope=db, location=pos, reason='inline ST candidate outside ladder logic'))
+                    if binary is None or pos not in drawings:
+                        continue
+                    try:
+                        guid = normalize_guid(raw['id'])
+                        if not guid:
+                            raise ValueError('invalid drawing GUID')
+                        record = pcode_record_for_guid(binary, guid)
+                        if record is None:
+                            issues.append(dict(scope=db, location=pos, reason='missing PCode block'))
+                            continue
+                        for index, code, flags, pulse, args, matches in unknown_instruction_evidence(record, drawings[pos], labels):
+                            unknown.append(dict(program=label, lddb=db, block_pos=pos, frame=index,
+                                                instruction_id=code, flags=flags, pulse=pulse,
+                                                operands_json=json.dumps(args, ensure_ascii=False),
+                                                candidates_json=json.dumps(matches, ensure_ascii=False)))
+                            issues.append(dict(scope=db, location=pos, reason=f'unverified instruction ID {code}'))
+                    except (ValueError, IndexError) as exc:
+                        issues.append(dict(scope=db, location=pos, reason=f'PCode inspection failed: {exc}'))
                 for row in sorted(groups[db],key=lambda r:r.pos):
                     ops,vertical,horizontal=parse_rung(row,labels)
                     status='decoded'
@@ -155,11 +201,14 @@ def export_csv(source: Path, destination: Path, *, kind='all', program='', proje
                             op.ct_code,json.dumps(op.operands,ensure_ascii=False),row.title,
                             logic_to_text(condition) if condition is not None else '',
                             json.dumps(condition,ensure_ascii=False) if condition is not None else '',status])))
-                    for n,y in parse_pointers(row.data):pointers.append({'program':label,'lddb':db,'block_pos':row.pos,'y':y,'pointer':f'P{n}'})
                     for x,y in vertical:wiring.append({'program':label,'lddb':db,'block_pos':row.pos,'kind':'vertical','x':x,'y':y,'end_x':''})
                     for x,y,end in horizontal:wiring.append({'program':label,'lddb':db,'block_pos':row.pos,'kind':'horizontal','x':x,'y':y,'end_x':end})
                 table(f'ladder_{number:04d}.csv',decoded,LADDER_COLUMNS,program=label,lddb=db)
             if format=='analysis':
+                if inline:
+                    table('inline_st.csv', inline, list(inline[0]))
+                if unknown:
+                    table('unknown_instructions.csv', unknown, list(unknown[0]))
                 table('statements.csv',sections,['program','lddb','block_pos','text'])
                 table('pointers.csv',pointers,['program','lddb','block_pos','y','pointer'])
                 table('wiring.csv',wiring,['program','lddb','block_pos','kind','x','y','end_x'])

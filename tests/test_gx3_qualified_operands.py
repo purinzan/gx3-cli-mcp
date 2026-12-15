@@ -1,4 +1,9 @@
 """Synthetic LDDB and framed PCode regressions. No customer project data."""
+from test_gx3_shared_reach import write_program,build_xref
+from gx3cli.trace_gx3_device_dependencies import build_trace
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import sqlite3
 from test_gx3_display_fidelity import row, dev
 from gx3cli.gx3_arg_decode import row_operations
 from gx3cli.gx3_ladder_logic import (positioned_elements, condition_refs_from_logic,
@@ -61,7 +66,34 @@ def test_bits():
     assert _drivers_for(driver_index(writers),'W2001.1') == [writers[0],writers[2]]
 
 
+def test_project_consumers():
+    with TemporaryDirectory() as tmp:
+        root = Path(tmp)/'project'
+        compare = row('<',['D','K'],['A32s']*2,[dev(80010),'c{s=#:v=1}'],'ct')
+        dest='M{b='+dev(70202)+':m='+dev(8)+'}'
+        move = row('BMOV',['D','ZR','Zs','K'],['A16s']*3,[dev(4350),dest,'c{s=#:v=6}'])
+        write_program(root, [('_guid/a',compare.data),('_guid/b',move.data)])
+        db=build_xref(root,Path(tmp)/'xref.sqlite')
+        con=sqlite3.connect(db)
+        devices = {r[0] for r in con.execute('select member_device from xref_members')}
+        assert {'D80010','D80011','Z8','ZR70202'} <= devices
+        assert not {'D80012','ZR70203'} & devices
+        con.close()
+    with TemporaryDirectory() as tmp:
+        root=Path(tmp)/'project'
+        def rung(n,bit):
+            return ('V1:5:1:1:1:1:4:a:M:c:W:Dots:cb{fg=fg{dim=2x1:es=['
+                  'e{s=ce{op=ct{op=#:ct=a:as=[as{vt=Abl}]}:args=['+dev(n)+']}:pos=0,0}:'
+                  'e{s=ce{op=cl{op=#:ct=c:as=[as{vt=Abl}]}:args=[M{b='+dev(0x2001)+':m=c{s=#:v='+str(bit)+'}}]}:pos=1,0}]}}')
+        write_program(root,[('_guid/a',rung(10,1)),('_guid/b',rung(20,2))])
+        for key, expected in [('W2001.1', {'[M10]'}), ('w2001.2', {'[M20]'}),
+                              ('W2001', {'[M10]', '[M20]'}), ('W2001.3', set())]:
+            trace = build_trace(root, key, 4, 100, True, True)
+            assert {r['enable_logic_text'] for r in trace['driver_rows']} == expected
+
+
 if __name__ == '__main__':
     test_width()
     test_edge()
     test_bits()
+    test_project_consumers()

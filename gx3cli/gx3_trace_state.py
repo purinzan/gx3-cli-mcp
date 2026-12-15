@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, Callable
 from gx3cli.gx3_input_identity import dependency_snapshot, input_stamp, input_version
 
-from gx3cli.gx3_device_name import qualified_device, format_device as _format_device, parse_device_name as _parse_device_name
+from gx3cli.gx3_device_name import DEVICE_TYPE_BASE, BIT_DEVICE_TYPES, qualified_device, format_device as _format_device, parse_device_name as _parse_device_name
 from gx3cli.extract_hmi_build_info import CommentInfo
 from gx3cli.review_gx3_project import (
     DeviceOcc,
@@ -98,6 +98,15 @@ def normalize_device(text: str) -> str:
 
 def normalize_trace_device(text: str) -> str:
     """Normalize a physical device and preserve a symbolic label name."""
+    text = text.strip()
+    base, dot, bit = text.rpartition(".")
+    if dot and re.fullmatch(r"[a-fA-F0-9]", bit):
+        try:
+            kind, number = parse_device(base)
+            if kind in DEVICE_TYPE_BASE and kind not in BIT_DEVICE_TYPES:
+                return f"{_format_device(kind, number)}.{bit.upper()}"
+        except ValueError:
+            pass
     try:
         return normalize_device(text)
     except ValueError:
@@ -458,22 +467,34 @@ def _word_parent(device: str) -> str:
     base, dot, bit = device.rpartition(".")
     if dot and len(bit) == 1 and bit in "0123456789ABCDEF":
         try:
-            parse_device(base)
-            return base
+            kind, _ = parse_device(base)
+            if kind in DEVICE_TYPE_BASE and kind not in BIT_DEVICE_TYPES:
+                return base
         except ValueError:
             pass
     return device
 
 
 def _matches_write(writer: str, target: str) -> bool:
-    return writer == target or writer == _word_parent(target)
+    return writer == target or writer == _word_parent(target) or _word_parent(writer) == target
 
 
 def _drivers_for(drivers, device):
     direct = drivers.get(device, [])
     parent = _word_parent(device)
     if parent == device:
-        return direct
+        try:
+            kind, _ = parse_device(device)
+        except ValueError:
+            return direct
+        if kind not in DEVICE_TYPE_BASE or kind in BIT_DEVICE_TYPES:
+            return direct
+        # A word query includes writes to any of its constituent bits.
+        combined = {id(row): row for row in direct}
+        for bit in range(16):
+            for row in drivers.get(f"{device}.{bit:X}", ()):
+                combined[id(row)] = row
+        return list(combined.values())
     # A word write may affect every bit. A sibling bit write cannot.
     seen = {id(row) for row in direct}
     return direct + [row for row in drivers.get(parent, []) if id(row) not in seen]
@@ -501,7 +522,11 @@ def occurrence_counts(rows: list[LadderRow]) -> dict[str, Counter[str]]:
     counts: dict[str, Counter[str]] = defaultdict(Counter)
     for row in rows:
         for occ in row.occurrences:
-            counts[qualified_device(occ.device, occ.detail)][occ.role] += 1
+            key = qualified_device(occ.device, occ.detail)
+            counts[key][occ.role] += 1
+            parent = _word_parent(key)
+            if parent != key:
+                counts[parent][occ.role] += 1
     return counts
 
 
@@ -793,12 +818,12 @@ def build_trace(
         out_coil_rows = {
             row_key(driver_row)
             for driver_row in rows_for_device
-            if any(_matches_write(qualified_device(occ.device, occ.detail), device) and occ.role == "c" for occ in driver_row.occurrences)
+            if any(occ.detail != "index register" and qualified_device(occ.device, occ.detail) == device and occ.role == "c" for occ in driver_row.occurrences)
         }
         set_rows = {
             row_key(driver_row)
             for driver_row in rows_for_device
-            if any(_matches_write(qualified_device(occ.device, occ.detail), device) and occ.role == "SET" for occ in driver_row.occurrences)
+            if any(occ.detail != "index register" and qualified_device(occ.device, occ.detail) == device and occ.role == "SET" for occ in driver_row.occurrences)
         }
         device_warnings: list[str] = []
         if len(out_coil_rows) > 1:
