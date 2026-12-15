@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, Callable
 from gx3cli.gx3_input_identity import dependency_snapshot, input_stamp, input_version
 
-from gx3cli.gx3_device_name import format_device as _format_device, parse_device_name as _parse_device_name
+from gx3cli.gx3_device_name import qualified_device, format_device as _format_device, parse_device_name as _parse_device_name
 from gx3cli.extract_hmi_build_info import CommentInfo
 from gx3cli.review_gx3_project import (
     DeviceOcc,
@@ -300,7 +300,7 @@ def trace_output_elements_for(
     return [
         element
         for element in row_logic_analysis(row, labels).elements
-        if element.is_sink and any(ref.device == target and ref.is_written for ref in element.devices)
+        if element.is_sink and any(_matches_write(ref.device if ref.is_group else ref.display, target) and ref.is_written for ref in element.devices)
     ]
 
 
@@ -415,9 +415,11 @@ def temporal_predicates(
                 "requires_runtime_state": True,
             })
     def visit(node):
-        if node.get("expression_operator") and node.get("requires_previous_scan"):
+        if node.get("requires_previous_scan") and (node.get("expression_operator") or node.get("opcode") in {"EGP", "EGF"}):
             record = {
-                "kind": "expression_edge", "opcode": node.get("opcode"),
+                "kind": "edge_contact" if node.get("opcode") in {"EGP", "EGF"} else "expression_edge",
+                "opcode": node.get("opcode"), "edge": node.get("ct_code", ""),
+                "device": next(iter(node.get("operands", [])), ""),
                 "position": node.get("position"), "source": "enable_logic",
                 "requires_runtime_state": True,
             }
@@ -452,6 +454,31 @@ def execution_guards(row_jumps: list[Any]) -> list[dict[str, Any]]:
     return out
 
 
+def _word_parent(device: str) -> str:
+    base, dot, bit = device.rpartition(".")
+    if dot and len(bit) == 1 and bit in "0123456789ABCDEF":
+        try:
+            parse_device(base)
+            return base
+        except ValueError:
+            pass
+    return device
+
+
+def _matches_write(writer: str, target: str) -> bool:
+    return writer == target or writer == _word_parent(target)
+
+
+def _drivers_for(drivers, device):
+    direct = drivers.get(device, [])
+    parent = _word_parent(device)
+    if parent == device:
+        return direct
+    # A word write may affect every bit. A sibling bit write cannot.
+    seen = {id(row) for row in direct}
+    return direct + [row for row in drivers.get(parent, []) if id(row) not in seen]
+
+
 def driver_index(rows: list[LadderRow], include_reset: bool = True) -> dict[str, list[LadderRow]]:
     """Rows that decide a device's value, by device."""
     roles = DRIVER_ROLES if include_reset else ON_DRIVER_ROLES
@@ -459,13 +486,14 @@ def driver_index(rows: list[LadderRow], include_reset: bool = True) -> dict[str,
     for row in rows:
         seen: set[str] = set()
         for occ in row.occurrences:
-            if occ.device in seen:
+            key = qualified_device(occ.device, occ.detail)
+            if occ.detail == "index register" or key in seen:
                 continue
             writes = occ.role in roles or occ.access in {"write", "both"}
             if not writes:
                 continue
-            index[occ.device].append(row)
-            seen.add(occ.device)
+            index[key].append(row)
+            seen.add(key)
     return index
 
 
@@ -473,7 +501,7 @@ def occurrence_counts(rows: list[LadderRow]) -> dict[str, Counter[str]]:
     counts: dict[str, Counter[str]] = defaultdict(Counter)
     for row in rows:
         for occ in row.occurrences:
-            counts[occ.device][occ.role] += 1
+            counts[qualified_device(occ.device, occ.detail)][occ.role] += 1
     return counts
 
 
@@ -532,7 +560,8 @@ def condition_record(
 ) -> dict[str, Any]:
     classes = sorted(classify_condition(occ, comments))
     comment = comment_for_device(occ.device_type, occ.number, comments)
-    has_driver = bool(drivers.get(occ.device))
+    device = qualified_device(occ.device, occ.detail)
+    has_driver = bool(_drivers_for(drivers, device))
     external = classify_external_contact(
         occ.device_type,
         occ.number,
@@ -544,12 +573,12 @@ def condition_record(
     )
     return {
         "role": occ.role,
-        "device": occ.device,
+        "device": device,
         "required_state": required_state(occ.role),
         "comment": comment,
         "classes": classes,
         "has_driver": has_driver,
-        "self_reference": occ.device == active_device,
+        "self_reference": device == active_device,
         **external,
     }
 
@@ -588,7 +617,7 @@ def logic_condition_record(
     except ValueError:
         dev_type = ""
         number = 0
-    has_driver = bool(drivers.get(device))
+    has_driver = bool(_drivers_for(drivers, device))
     external = classify_external_contact(
         dev_type,
         number,
@@ -743,7 +772,7 @@ def build_trace(
         visited.add(device)
 
         dev_counts = counts.get(device, Counter())
-        rows_for_device = drivers.get(device, [])
+        rows_for_device = _drivers_for(drivers, device)
         on_cause_logic: dict[str, Any] | None = None
         off_cause_logic: dict[str, Any] | None = None
         if strict_logic:
@@ -764,12 +793,12 @@ def build_trace(
         out_coil_rows = {
             row_key(driver_row)
             for driver_row in rows_for_device
-            if any(occ.device == device and occ.role == "c" for occ in driver_row.occurrences)
+            if any(_matches_write(qualified_device(occ.device, occ.detail), device) and occ.role == "c" for occ in driver_row.occurrences)
         }
         set_rows = {
             row_key(driver_row)
             for driver_row in rows_for_device
-            if any(occ.device == device and occ.role == "SET" for occ in driver_row.occurrences)
+            if any(_matches_write(qualified_device(occ.device, occ.detail), device) and occ.role == "SET" for occ in driver_row.occurrences)
         }
         device_warnings: list[str] = []
         if len(out_coil_rows) > 1:
@@ -806,7 +835,7 @@ def build_trace(
             continue
 
         for row in rows_for_device:
-            output_occs = [occ for occ in row_write_occurrences(row) if occ.device == device]
+            output_occs = [occ for occ in row_write_occurrences(row) if occ.detail != "index register" and _matches_write(qualified_device(occ.device, occ.detail), device)]
             output_roles = [occ.role for occ in output_occs]
             row_zones = active_zones(mc_zones, row.lddb, row.pos)
             row_jumps = jumps_before(jump_index, row.lddb, row.pos)
@@ -874,7 +903,7 @@ def build_trace(
                     "required_state": cond["required_state"],
                     "comment": cond.get("comment", ""),
                     "classes": cond.get("classes", []),
-                    "has_driver": bool(drivers.get(cond["device"])),
+                    "has_driver": bool(_drivers_for(drivers, cond["device"])),
                     "self_reference": cond["device"] == device,
                     "cycle": cond["device"] in visited,
                     "predicate": cond.get("predicate", ""),
@@ -896,7 +925,7 @@ def build_trace(
 
     edge_counter = Counter(edge["condition_device"] for edge in edges)
     partial_driver_rows = [row for row in driver_rows if row.get("parse_status") != "exact"]
-    absent = not counts.get(target)
+    absent = not counts.get(target) and not _drivers_for(drivers, target)
     capped_driver_rows = [
         row
         for row in driver_rows

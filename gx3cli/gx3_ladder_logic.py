@@ -9,7 +9,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from gx3cli.gx3_device_name import format_device as _format_device, parse_device_name as _parse_device_name
+from gx3cli.gx3_device_name import qualified_device, format_device as _format_device, parse_device_name as _parse_device_name
 from gx3cli.extract_gx3_extended_instruction_knowledge import (
     element_meta,
     extract_dim,
@@ -208,7 +208,9 @@ def device_refs_from_args(args: list[Any]) -> list[DeviceRef]:
                 )
             )
             continue
-        refs.append(DeviceRef(arg.device, arg.device_type, arg.number, access=arg.access, arg_index=arg.arg_index,
+        identity = qualified_device(arg.device, arg.detail)
+        refs.append(DeviceRef(arg.device, arg.device_type, arg.number,
+                              label=identity if identity != arg.device else "", access=arg.access, arg_index=arg.arg_index,
                               write_range_len=0 if "indexed" in arg.detail else arg.range_len))
 
     # One device can be several operands of one instruction: D+ D32706 D37426
@@ -263,7 +265,10 @@ def positioned_elements(
         kind = "instruction"
         category = ""
         opcode = ""
-        if operation.role in {"a", "b", "c"}:
+        if role == "EG" and meta.get("ct_code") in {"p", "f"}:
+            kind = "contact"
+            opcode = "EGP" if meta["ct_code"] == "p" else "EGF"
+        elif operation.role in {"a", "b", "c"}:
             kind = "contact" if operation.role in {"a", "b"} else "coil"
         else:
             opcode = instruction_opcode(operation.role, bool(re.search(r"as=\[as\{vt=A32", raw)),
@@ -498,7 +503,7 @@ def or_logic(nodes: list[dict[str, Any]]) -> dict[str, Any]:
 def device_ref_record(ref: DeviceRef) -> dict[str, Any]:
     return {
         "device": ref.display,
-        "raw_device": ref.device,
+        "raw_device": ref.device if ref.is_group else ref.display,
         "device_type": ref.device_type,
         "number": ref.number,
         "group_size": ref.group_size,
@@ -519,7 +524,7 @@ def element_condition_logic(element: FlowElement) -> dict[str, Any]:
                 "position": f"{element.x},{element.y}",
             }
         ref = element.devices[0]
-        constant_value = CONSTANT_DEVICE_VALUES.get(ref.device)
+        constant_value = CONSTANT_DEVICE_VALUES.get(ref.display)
         if constant_value is not None and element.ct_code not in {"p", "f"}:
             effective_value = constant_value if element.role == "a" else not constant_value
             if effective_value:
@@ -532,7 +537,16 @@ def element_condition_logic(element: FlowElement) -> dict[str, Any]:
             "ct_code": element.ct_code,
             **device_ref_record(ref),
             "device": element.operands[0] if element.operands else ref.display,
+            "address_inputs": [device_ref_record(item) for item in element.devices[1:]],
             "position": f"{element.x},{element.y}",
+        }
+
+    if element.role == "EG" and element.ct_code in {"p", "f"}:
+        return {
+            "op": "predicate", "opcode": "EGP" if element.ct_code == "p" else "EGF",
+            "ct_code": element.ct_code, "requires_previous_scan": True,
+            "devices": [device_ref_record(ref) for ref in element.devices],
+            "operands": list(element.operands), "position": f"{element.x},{element.y}",
         }
 
     if element.element_kind == "ct":
@@ -915,6 +929,9 @@ def condition_refs_from_logic(node: dict[str, Any]) -> list[dict[str, Any]]:
                     "predicate": "",
                 }
             )
+            for item in current.get("address_inputs", []):
+                refs.append({**item, "display_device": item["device"], "role": "index",
+                             "required_state": "address", "position": current["position"]})
         elif op == "predicate":
             for ref in current.get("devices", []):
                 refs.append(

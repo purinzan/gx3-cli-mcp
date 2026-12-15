@@ -42,7 +42,7 @@ OPS = {
     0x52: {0:'FOR',1:'NEXT'},
 }
 DEVICES = {1:'M',2:'SM',3:'L',16:'X',17:'Y',20:'B',22:'DX',
-           32:'D',33:'SD',35:'G',40:'ZR',48:'W',66:'T',96:'Z',101:'P',112:'U'}
+           32:'D',33:'SD',35:'G',40:'ZR',48:'W',49:'SW',66:'T',70:'C',74:'ST',96:'Z',101:'P',112:'U'}
 MODIFIERS = {0xb0:'Z',0xb4:'ZZ',0xca:'digit',0xcb:'bit',0xcc:'indirect',0xd0:'unit'}
 
 
@@ -135,7 +135,9 @@ def arguments(chunks):
             modifiers.append((kind,value));continue
         for kind,number in reversed(modifiers):
             if kind in ('Z','ZZ'):value += kind+str(number)
-            elif kind == 'bit':value += f'.{number:X}'
+            elif kind == 'bit':
+                if number > 15:raise ValueError('invalid word bit')
+                value += f'.{number:X}'
             elif kind == 'digit':value = f'K{number}'+value
             elif kind == 'indirect':
                 if number:raise ValueError('unsupported indirect modifier')
@@ -183,7 +185,9 @@ def drawing_keys(row,labels):
     keys=[]
     for op in sorted(ops,key=lambda o:(o.y,o.x)):
         if '?' in op.operands:raise ValueError('drawing has unresolved operands')
-        if op.is_contact:
+        if op.role == 'EG' and op.ct_code in ('p','f'):
+            code = op.opcode_text()
+        elif op.is_contact:
             if op.ct_code not in ('a','p','f'):raise ValueError('unknown drawing contact type')
             code='CONTACT:'+{'a':'','p':'P','f':'F'}[op.ct_code]+('I' if op.role=='b' else '')
         elif op.is_coil:code='OUT'
