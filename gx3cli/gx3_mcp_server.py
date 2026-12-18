@@ -63,7 +63,9 @@ to a user, follow these two rules without exception.
 
    For an SVG image or file export, use `gx3_ladder_export_svg` (CLI:
    `gx3-cli ladder-export-svg PROGRAM --root PROJECT -o ladder.svg`). It uses
-   the existing ladder renderer. With `output`, files are confined to
+   the same renderer as `ladder-layout --format svg`. Device comments are
+   visible by default; pass `comments: "off"` for a compact export. With
+   `output`, files are confined to
    GX3_MCP_OUTPUT_DIR, just like other MCP artifacts. Without it, SVG is
    returned as text, with the usual large-output spill to a file.
 
@@ -167,6 +169,27 @@ def _require(arguments: dict[str, Any], key: str) -> str:
     if value in (None, ""):
         raise ValueError(f"missing required argument: {key}")
     return str(value)
+
+
+def _svg_export_args(arguments: dict[str, Any]) -> list[str]:
+    profile = arguments.get("profile")
+    comments = arguments.get("comments")
+    lines = arguments.get("comment_lines")
+    if profile is not None and profile not in ("gxworks3-samples", "legacy"):
+        raise ValueError("profile must be gxworks3-samples or legacy")
+    if comments is not None and comments not in ("on", "off", "legacy"):
+        raise ValueError("comments must be on, off, or legacy")
+    if lines is not None and (type(lines) is not int or not 1 <= lines <= 3):
+        raise ValueError("comment_lines must be an integer from 1 to 3")
+    return [
+        _require(arguments, "program"), "--root", _require(arguments, "root"),
+        *_opt(arguments, "output", "-o"),
+        *_opt(arguments, "pos_range", "--pos-range"),
+        *_opt(arguments, "device", "--device"),
+        *_opt(arguments, "profile", "--svg-profile"),
+        *_opt(arguments, "comments", "--svg-comments"),
+        *_opt(arguments, "comment_lines", "--svg-comment-lines"),
+    ]
 
 
 TYPED_TOOLS: list[TypedTool] = [
@@ -413,7 +436,9 @@ TYPED_TOOLS: list[TypedTool] = [
             "Export a GX Works3 ladder diagram as an SVG image for viewing or documents. "
             "Use this when asked to draw a ladder, export SVG, or save a ladder image. "
             "Equivalent CLI: gx3-cli ladder-export-svg PROGRAM --root PROJECT -o ladder.svg. "
-            "Uses the same renderer as ladder-layout --format svg. Pass 'output' to save "
+            "Uses the same renderer as ladder-layout --format svg. Device comments are on by default; "
+            "pass comments='off' for compact rows or profile='legacy' for the prior SVG style. "
+            "Pass 'output' to save "
             "under GX3_MCP_OUTPUT_DIR; otherwise returns SVG text (large output spills to a file). "
             "Filter with 'device' or 'pos_range'. For TXT diagrams use gx3_ladder_print; "
             "for coordinate JSON use gx3_run_command with command='ladder-layout'."
@@ -426,16 +451,17 @@ TYPED_TOOLS: list[TypedTool] = [
                 "output": {"type": "string", "description": "Optional SVG file (-o). Relative to GX3_MCP_OUTPUT_DIR; absolute paths must stay inside it. Parent dirs are created."},
                 "pos_range": {"type": "string", "description": "Only rows whose internal pos is within A-B (inclusive); not necessarily GX Works3 step numbers."},
                 "device": {"type": "string", "description": "Only rungs referencing this device in any role."},
+                "profile": {"type": "string", "enum": ["gxworks3-samples", "legacy"],
+                            "description": "GX Works3 sample-derived default; legacy restores the prior SVG renderer."},
+                "comments": {"type": "string", "enum": ["on", "off", "legacy"],
+                             "description": "Device comments. On by default in the GX Works3 sample-derived style; off hides them and shrinks the rows."},
+                "comment_lines": {"type": "integer", "minimum": 1, "maximum": 3,
+                                  "description": "Reserved device-comment lines when comments are on (default: 3)."},
             },
             "required": ["program", "root"],
             "additionalProperties": False,
         },
-        build_args=lambda a: [
-            _require(a, "program"), "--root", _require(a, "root"),
-            *_opt(a, "output", "-o"),
-            *_opt(a, "pos_range", "--pos-range"),
-            *_opt(a, "device", "--device"),
-        ],
+        build_args=_svg_export_args,
     ),
     TypedTool(
         name="gx3_ladder_print",

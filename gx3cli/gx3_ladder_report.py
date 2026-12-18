@@ -48,6 +48,9 @@ from gx3cli.gx3_analysis_state import (
     stage_label,
 )
 from gx3cli.gx3_ladder_layout import (
+    COMMENT_MODES,
+    DEFAULT_SVG_EXPORT_PROFILE,
+    SVG_PROFILES,
     ProjectSources,
     build_layout_payload,
     layouts_to_svg,
@@ -179,6 +182,9 @@ def build(
     device: str | None = None,
     limit: int = DEFAULT_RUNG_LIMIT,
     sources: ProjectSources | None = None,
+    *,
+    svg_profile: str = DEFAULT_SVG_EXPORT_PROFILE,
+    svg_comments: str | None = None,
 ) -> Report:
     payload = build_layout_payload(root, program, None, device, sources)
     lddb = str(payload["program"])
@@ -203,7 +209,10 @@ def build(
                     "pos": pos,
                     "step": layout.get("step"),
                     "title": layout.get("title") or "",
-                    "svg": layouts_to_svg({"root": str(root), "program": lddb, "rungs": [layout]}),
+                    "svg": layouts_to_svg(
+                        {"root": str(root), "program": lddb, "rungs": [layout]},
+                        profile=svg_profile, comments=svg_comments,
+                    ),
                     "occurrences": [occ.as_dict() for occ in occurrences],
                 }
             )
@@ -297,7 +306,7 @@ li.sel { background:#e8eef5; }
 .rung { padding:12px 16px; border-bottom:1px solid var(--line); }
 .rung.hit { background:#fdf8e6; }
 .rung h2 { margin:0 0 6px; font-size:12px; color:var(--muted); font-weight:600; }
-.rung svg { max-width:100%; height:auto; }
+.rung > svg { max-width:100%; height:auto; }
 #right h2 { font-size:13px; margin:12px 0 4px; }
 .occ { padding:4px 6px; border-radius:4px; cursor:pointer; font-size:13px; }
 .occ:hover { background:var(--panel); }
@@ -507,7 +516,10 @@ def page_name(lddb: str) -> str:
 
 
 def build_set(
-    root: Path, xref_db: Path, programs: list[str], out_dir: Path, limit: int
+    root: Path, xref_db: Path, programs: list[str], out_dir: Path, limit: int,
+    *,
+    svg_profile: str = DEFAULT_SVG_EXPORT_PROFILE,
+    svg_comments: str | None = None,
 ) -> list[Report]:
     """One page per program, each linking to the others.
 
@@ -522,7 +534,7 @@ def build_set(
     out_dir.mkdir(parents=True, exist_ok=True)
     sources = load_project_sources(root)
     for name in programs:
-        report = build(root, xref_db, name, None, limit, sources)
+        report = build(root, xref_db, name, None, limit, sources, svg_profile=svg_profile, svg_comments=svg_comments)
         report.pages = pages
         (out_dir / pages[report.program]).write_text(render_html(report), encoding="utf-8")
         reports.append(report)
@@ -549,6 +561,10 @@ def main(argv: list[str] | None = None) -> int:
         "--limit", type=int, default=DEFAULT_RUNG_LIMIT,
         help="how many rungs to draw; 0 for all. A report says when it holds fewer than the program does",
     )
+    parser.add_argument("--svg-profile", choices=SVG_PROFILES, default=DEFAULT_SVG_EXPORT_PROFILE,
+                        help="style of embedded ladder images (default: %(default)s)")
+    parser.add_argument("--svg-comments", choices=COMMENT_MODES,
+                        help="device comments in embedded SVGs; off leaves the textual cross-reference unchanged")
     parser.add_argument("-o", "--output", default="", help="where to write the HTML")
     args = parser.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
@@ -568,7 +584,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"no ladder programs in {root}")
             return 1
         out_dir = Path(args.out_dir) if args.out_dir else Path("ladder_report")
-        reports = build_set(root, xref_db, programs, out_dir, args.limit)
+        reports = build_set(root, xref_db, programs, out_dir, args.limit,
+                            svg_profile=args.svg_profile, svg_comments=args.svg_comments)
         drawn = sum(len(report.rungs) for report in reports)
         total = sum(report.total_rungs for report in reports)
         print(f"written: {out_dir}  ({len(reports)} programs, {drawn} / {total} rungs)")
@@ -582,7 +599,8 @@ def main(argv: list[str] | None = None) -> int:
     if not args.program:
         print("name a program, or use --all")
         return 1
-    report = build(root, xref_db, args.program, args.device, args.limit)
+    report = build(root, xref_db, args.program, args.device, args.limit,
+                   svg_profile=args.svg_profile, svg_comments=args.svg_comments)
     out = Path(args.output) if args.output else Path(f"{report.program}_report.html")
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(render_html(report), encoding="utf-8")

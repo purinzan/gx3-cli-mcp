@@ -11,6 +11,8 @@ fixed-width text output.
 import argparse
 import html
 import json
+import math
+import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -50,7 +52,46 @@ ROW_PAD_Y = 22
 CONTACT_W = 54
 CONTACT_H = 26
 COIL_W = 56
+# Trial only: normalized from the i182 published 12-column reference.
+# Y pitch is not identified; use the X scale isotropically for symbols only.
+TRIAL_NO_SPACING = 20.4
+TRIAL_NO_BAR_HEIGHT = 22.8
+TRIAL_COIL_RADIUS = 10.7  # 23.4 outer diameter with 2 px outline
+# Independent published teaching screen: 70 px columns, 46 px row pitch.
+# The NC bars are 14 px apart and 15 px high; its slash spans 20 by 14 px.
+TRIAL_NC_SPACING = 20.8
+TRIAL_NC_BAR_HEIGHT = 22.29
+TRIAL_NC_SLASH_HALF_W = 14.86
+TRIAL_NC_SLASH_HALF_H = 10.4
+TRIAL_COMPACT_ROW_H = 68.34
+TRIAL_LABEL_GUTTER = 110
 BOX_H = 58
+# Optical trials only. Keep the pre-existing font stack; the published
+# raster images do not establish either the Windows typeface or its baseline.
+SVG_PROFILES = ("legacy", "gxworks3-samples")
+DEFAULT_SVG_EXPORT_PROFILE = "gxworks3-samples"
+GEOMETRY_PROFILES = ("legacy", "official-samples")
+COMMENT_MODES = ("legacy", "on", "off")
+# From GX Works3 Operating Manual sh081215engas, PDF page 371: SET/DTOP/CALL
+# box top-to-bottom 96 px on the same comment-visible screen. Normalize the
+# 12-column 826 px span to 104 px per cell. Reserving fewer lines is an
+# experiment, not a measured GX Works3 setting. This is not Note/Statement.
+PAPER_COMMENT_BOX_H = 145.05
+PAPER_COMMENT_ROW_H = 191.0
+PAPER_COMMENT_LINE_H = 21.4
+PAPER_COMMENT_WIRE_Y = 61.95
+PAPER_COMMENT_WIRE_IN_BOX = 37.77
+PAPER_COMMENT_LINE_Y = 72
+PAPER_COMMENT_LABEL_Y = 20
+PAPER_COMMENT_MAX_LINES = 3
+DEVICE_LABEL_PROFILES = ("legacy", "training", "i182")
+SYMBOL_PROFILES = ("legacy", "official-samples")
+PAPER_EDGE_HALF_SPACING = 11.24
+PAPER_EDGE_HALF_HEIGHT = 11.24
+PAPER_EDGE_HEAD_HALF_W = 8.43
+# Unselected MOV in official iQ-R lesson: 16 px between its horizontal borders,
+# or 23.77 px when a 70 px grid column is normalized to our 104 px.
+PAPER_EDIT_MOV_BOX_H = 23.77
 
 
 def _row_from_raw(lddb: str, raw: dict[str, object]) -> LadderRow:
@@ -168,6 +209,42 @@ def _comment_lines(label: str, width: int = 12, max_lines: int = 2) -> list[str]
     return lines
 
 
+def _paper_comment_lines(label: str, limit: int, width: int = 12) -> list[str]:
+    text = label.replace("\r\n", "\n").replace("\r", "\n").strip("\n")
+    if not text.strip():
+        return []
+    # Reserve geometry separately. Preserve stored hard breaks and show at
+    # most the requested rows even if a fallback font/automatic wraps differ.
+    lines: list[str] = []
+    for paragraph in text.split("\n"):
+        lines.extend(wrap_display(paragraph, width, limit + 1) or [""])
+        if len(lines) > limit:
+            tail = lines[limit - 1].rstrip()
+            while text_width(tail + "...") > width:
+                tail = tail[:-1]
+            return [*lines[:limit - 1], tail + "..."]
+    return lines
+
+
+def _paper_comment_svg(
+    text: str, left: float, top: float, width: float, height: float, y: float, limit: int,
+) -> list[str]:
+    wrapped = _paper_comment_lines(text, limit)
+    if not wrapped:
+        return []
+    # Clip at the real cell boundary: fallback glyphs must not reach a
+    # neighbouring operand or lower rung. Comments are always left-aligned.
+    pad = 4.5
+    return [
+        f'<svg class="paper-comment-cell" x="{left + pad}" y="{top}" width="{max(1, width - pad * 2)}" height="{height}" overflow="hidden">',
+        *(
+            f'<text class="paper-device-comment" x="0" y="{y + i * PAPER_COMMENT_LINE_H:.2f}">{html.escape(line)}</text>'
+            for i, line in enumerate(wrapped)
+        ),
+        "</svg>",
+    ]
+
+
 def _instruction_lines(element: dict[str, Any]) -> list[str]:
     opcode = str(element.get("opcode") or element.get("role") or "")
     operands = [str(value) for value in element.get("operands", [])]
@@ -216,7 +293,7 @@ def _element_span(element: dict[str, Any], layout_width: int) -> int:
     return max(1, min(box_cells(element.get("operands", [])), layout_width - int(element["x"])))
 
 
-def _contact_mark_svg(mark: str, x: int, y: int) -> list[str]:
+def _contact_mark_svg(mark: str, x: int, y: float, *, compact_geometry: bool = False) -> list[str]:
     """Draw what a contact carries: the NC slash, or a rising/falling arrow.
 
     Without the arrows a rising-edge contact was drawn exactly like a level one,
@@ -224,7 +301,10 @@ def _contact_mark_svg(mark: str, x: int, y: int) -> list[str]:
     on".
     """
     if mark == "closed":
-        return [f'<line class="mark" x1="{x - 12}" y1="{y + 11}" x2="{x + 12}" y2="{y - 11}" />']
+        if not compact_geometry:
+            return [f'<line class="mark" x1="{x - 12}" y1="{y + 11}" x2="{x + 12}" y2="{y - 11}" />']
+        dx, dy = TRIAL_NC_SLASH_HALF_W, TRIAL_NC_SLASH_HALF_H
+        return [f'<line class="mark" x1="{x - dx}" y1="{y + dy}" x2="{x + dx}" y2="{y - dy}" style="stroke-width:1.5" />']
     if mark in ("rising", "falling"):
         up = mark == "rising"
         tip_y = y - 12 if up else y + 12
@@ -237,19 +317,72 @@ def _contact_mark_svg(mark: str, x: int, y: int) -> list[str]:
     return []
 
 
-def _inline_symbol_svg(opcode: str, x: int, y: int) -> list[str]:
+def _paper_edge_mark_svg(mark: str, x: int, y: float) -> list[str]:
+    sign = -1 if mark == "rising" else 1
+    tip = y + sign * PAPER_EDGE_HALF_HEIGHT
+    tail = y - sign * PAPER_EDGE_HALF_HEIGHT
+    wing = tip - sign * 8.43
+    inner = tip - sign * 4.22
+    left, right = x - PAPER_EDGE_HEAD_HALF_W, x + PAPER_EDGE_HEAD_HALF_W
+    return [
+        f'<line class="mark" data-edge="{mark}" x1="{x}" y1="{tail}" x2="{x}" y2="{tip}" style="stroke-width:1.5" />',
+        f'<polygon class="mark-head" points="{left},{wing} {x},{inner} {right},{wing} {x},{tip}" style="fill:#202832;stroke:none" />',
+    ]
+
+
+def _paper_box_cells(element: dict[str, Any]) -> bool:
+    opcode = str(element.get("opcode", ""))
+    operands = element.get("operands", [])
+    kind = str(element.get("element_kind", ""))
+    # Published full frames, not every operation that happens to have an operand.
+    return (
+        (opcode == "MOV" and len(operands) == 2 and kind != "ct")
+        or (opcode in {"SET", "RST"} and len(operands) == 1 and kind != "ct")
+        or (opcode == "OUT" and len(operands) == 2 and re.fullmatch(r"T[0-9]+", operands[0]) is not None and kind != "ct")
+        or (opcode in {"<", ">"} and len(operands) == 2 and kind == "ct")
+    )
+
+
+def _inline_symbol_svg(opcode: str, x: int, y: float) -> list[str]:
     """INV as a slash on the wire, ME and MEF as the edge arrows."""
     if opcode == "INV":
         return [f'<line class="mark" x1="{x - 12}" y1="{y + 12}" x2="{x + 12}" y2="{y - 12}" />']
     return _contact_mark_svg("rising" if opcode == "ME" else "falling", x, y)
 
 
-def _svg_rung(layout: dict[str, Any], y_offset: int) -> list[str]:
+def _device_label_svg(label: str, x: int, y: float, old_offset: int, profile: str) -> str:
+    # The offsets fit the visible ink's bottom relative to the wire, not an
+    # inferred typographic baseline. Font family and nominal weight stay put.
+    if profile == "training":
+        offset = 17.2
+        style = ' style="font-size:18px;fill:#4f4f4f"'
+    elif profile == "i182":
+        offset = 41.5
+        style = ' style="font-size:19px;letter-spacing:1px;fill:#4d4d4d"'
+    else:
+        offset = old_offset
+        style = ""
+    return f'<text class="label" x="{x}" y="{y - offset}"{style}>{label}</text>'
+
+
+def _svg_rung(
+    layout: dict[str, Any], y_offset: float, *,
+    pitch: float = CELL_H, top_pad: float = ROW_PAD_Y,
+    compact_geometry: bool = False,
+    device_label_profile: str = "legacy",
+    symbol_profile: str = "legacy",
+    comment_mode: str = "legacy", comment_lines: int = PAPER_COMMENT_MAX_LINES,
+) -> list[str]:
+    paper = symbol_profile == "official-samples"
     dim = layout["dim"]
     width = int(dim["width"])
     height = int(dim["height"])
-    top = y_offset + ROW_PAD_Y
-    bottom = top + max(1, height) * CELL_H
+    top = y_offset + top_pad
+    bottom = top + max(1, height) * pitch
+
+    def cy(row: int) -> float:
+        y = top + row * pitch + (PAPER_COMMENT_WIRE_Y if comment_mode == "on" else pitch / 2)
+        return int(y) if y.is_integer() else round(y, 4)
     left = RAIL_PAD
     right = RAIL_PAD + max(1, width) * CELL_W
     lines = [
@@ -260,19 +393,19 @@ def _svg_rung(layout: dict[str, Any], y_offset: int) -> list[str]:
         y = int(wire["y"])
         x1 = int(wire["x1"])
         x2 = int(wire["x2"])
-        _, cy = _cell_center(0, y, y_offset)
-        lines.append(f'<line class="wire" x1="{_boundary_x(x1)}" y1="{cy}" x2="{_boundary_x(x2)}" y2="{cy}" />')
+        yy = cy(y)
+        lines.append(f'<line class="wire" x1="{_boundary_x(x1)}" y1="{yy}" x2="{_boundary_x(x2)}" y2="{yy}" />')
     # A moved sink keeps its original input node through a display stem.
     for element in layout["elements"]:
         source = int(element["x"])
         display = _display_x(element, width)
         if display > source:
-            _, cy = _cell_center(0, int(element["y"]), y_offset)
-            lines.append(f'<line class="wire" x1="{_boundary_x(source)}" y1="{cy}" x2="{_boundary_x(display)}" y2="{cy}" />')
+            yy = cy(int(element["y"]))
+            lines.append(f'<line class="wire" x1="{_boundary_x(source)}" y1="{yy}" x2="{_boundary_x(display)}" y2="{yy}" />')
     for vertical in layout["verticals"]:
         x = _boundary_x(int(vertical["x"]))
-        _, y1 = _cell_center(0, int(vertical["y1"]), y_offset)
-        _, y2 = _cell_center(0, int(vertical["y2"]), y_offset)
+        y1 = cy(int(vertical["y1"]))
+        y2 = cy(int(vertical["y2"]))
         lines.append(f'<line class="wire" x1="{x}" y1="{y1}" x2="{x}" y2="{y2}" />')
 
     for element in layout["elements"]:
@@ -282,61 +415,104 @@ def _svg_rung(layout: dict[str, Any], y_offset: int) -> list[str]:
         cell_left = _boundary_x(grid_x)
         cell_right = _boundary_x(grid_x + span)
         x = (cell_left + cell_right) // 2
-        _, y = _cell_center(grid_x, grid_y, y_offset)
+        y = cy(grid_y)
         label = html.escape(_text(str(element["label"])))
         comment = html.escape(_text(str(element.get("comment") or ""), 28))
         kind = element["kind"]
         if kind == "contact":
-            left_x = (cell_left + cell_right) // 2 - CONTACT_W // 2
-            right_x = (cell_left + cell_right) // 2 + CONTACT_W // 2
+            mark = contact_mark(str(element["role"]), str(element.get("ct_code", "")))
+            ordinary_no = str(element["role"]) == "a" and not mark
+            ordinary_nc = mark == "closed"
+            paper_edge = paper and mark in {"rising", "falling"}
+            if paper_edge:
+                half_span, half_height = PAPER_EDGE_HALF_SPACING, PAPER_EDGE_HALF_HEIGHT
+            elif compact_geometry and ordinary_no:
+                half_span, half_height = TRIAL_NO_SPACING / 2, TRIAL_NO_BAR_HEIGHT / 2
+            elif compact_geometry and ordinary_nc:
+                half_span, half_height = TRIAL_NC_SPACING / 2, TRIAL_NC_BAR_HEIGHT / 2
+            else:
+                half_span, half_height = CONTACT_W // 2 - 10, CONTACT_H // 2
+            left_x, right_x = x - half_span, x + half_span
+            contact_style = ' style="stroke-width:1.5"' if paper_edge or (compact_geometry and ordinary_nc) else ""
+            marks = (
+                _paper_edge_mark_svg(mark, x, y) if paper_edge
+                else _contact_mark_svg(mark, x, y, compact_geometry=compact_geometry)
+            )
+            if paper_edge and str(element["role"]) == "b":
+                marks = _contact_mark_svg("closed", x, y, compact_geometry=True) + marks
             lines.extend(
                 [
-                    f'<line class="wire" x1="{cell_left}" y1="{y}" x2="{left_x + 10}" y2="{y}" />',
-                    f'<line class="wire" x1="{right_x - 10}" y1="{y}" x2="{cell_right}" y2="{y}" />',
-                    f'<line class="symbol" x1="{left_x + 10}" y1="{y - CONTACT_H // 2}" x2="{left_x + 10}" y2="{y + CONTACT_H // 2}" />',
-                    f'<line class="symbol" x1="{right_x - 10}" y1="{y - CONTACT_H // 2}" x2="{right_x - 10}" y2="{y + CONTACT_H // 2}" />',
-                    *_contact_mark_svg(contact_mark(str(element["role"]), str(element.get("ct_code", ""))), x, y),
-                    f'<text class="label" x="{x}" y="{y - 22}">{label}</text>',
+                    f'<line class="wire" x1="{cell_left}" y1="{y}" x2="{left_x}" y2="{y}" />',
+                    f'<line class="wire" x1="{right_x}" y1="{y}" x2="{cell_right}" y2="{y}" />',
+                    f'<line class="symbol" x1="{left_x}" y1="{y - half_height}" x2="{left_x}" y2="{y + half_height}"{contact_style} />',
+                    f'<line class="symbol" x1="{right_x}" y1="{y - half_height}" x2="{right_x}" y2="{y + half_height}"{contact_style} />',
+                    *marks,
+                    _device_label_svg(label, x, y, 22, device_label_profile),
                 ]
             )
         elif kind == "coil":
+            clearance, rx, ry = (TRIAL_COIL_RADIUS,) * 3 if compact_geometry else (COIL_W // 2, 22, 15)
             lines.extend(
                 [
-                    f'<line class="wire" x1="{cell_left}" y1="{y}" x2="{x - COIL_W // 2}" y2="{y}" />',
-                    f'<line class="wire" x1="{x + COIL_W // 2}" y1="{y}" x2="{cell_right}" y2="{y}" />',
-                    f'<ellipse class="symbol" cx="{x}" cy="{y}" rx="22" ry="15" />',
-                    f'<text class="label" x="{x}" y="{y - 24}">{label}</text>',
+                    f'<line class="wire" x1="{cell_left}" y1="{y}" x2="{x - clearance}" y2="{y}" />',
+                    f'<line class="wire" x1="{x + clearance}" y1="{y}" x2="{cell_right}" y2="{y}" />',
+                    f'<ellipse class="symbol" cx="{x}" cy="{y}" rx="{rx}" ry="{ry}" />',
+                    _device_label_svg(label, x, y, 24, device_label_profile),
                 ]
             )
         elif str(element.get("opcode", "")) in INLINE_SYMBOL_OPS and not element.get("operands"):
             # The printed rung draws these on the wire rather than in a box:
             # INV inverts what reached it, ME and MEF are the edge forms. A box
             # with the letters in it reads as an instruction that moves data.
-            lines.extend(
-                [
-                    f'<line class="wire" x1="{cell_left}" y1="{y}" x2="{cell_right}" y2="{y}" />',
-                    *_inline_symbol_svg(str(element["opcode"]), x, y),
-                ]
-            )
+            opcode = str(element["opcode"])
+            ct = str(element.get("ct_code", ""))
+            if paper and (opcode == "MEF" or (opcode == "ME" and ct == "f")):
+                marks = _paper_edge_mark_svg("falling", x, y)
+            elif paper and opcode == "ME" and ct == "p":
+                marks = _paper_edge_mark_svg("rising", x, y)
+            else:
+                marks = _inline_symbol_svg(opcode, x, y)
+            lines.extend([
+                f'<line class="wire" x1="{cell_left}" y1="{y}" x2="{cell_right}" y2="{y}" />',
+                *marks,
+            ])
         else:
-            box_w = max(80, (cell_right - cell_left) - 10)
-            box_h = BOX_H
-            box_left = cell_left + 5
-            box_right = cell_right - 5
-            box_top = y - box_h // 2
+            opcode = str(element.get("opcode", ""))
+            full_grid = paper and _paper_box_cells(element) and span == len(element.get("operands", [])) + 1
+            edit_mov = full_grid and opcode == "MOV" and (
+                comment_mode == "off" or (
+                    comment_mode == "legacy"
+                    and not any(v.get("comment") for v in element.get("operand_comments", []))
+                )
+            )
+            margin = 0 if full_grid else 5
+            box_w = max(80, (cell_right - cell_left) - 2 * margin)
+            box_h = (
+                round(PAPER_COMMENT_BOX_H - (PAPER_COMMENT_MAX_LINES - comment_lines) * PAPER_COMMENT_LINE_H, 2)
+                if comment_mode == "on" else PAPER_EDIT_MOV_BOX_H if edit_mov else BOX_H
+            )
+            box_left, box_right = cell_left + margin, cell_right - margin
+            if comment_mode == "on":
+                box_top = round(y - PAPER_COMMENT_WIRE_IN_BOX, 2)
+            else:
+                box_top = (y - box_h / 2) if edit_mov else (y - box_h // 2)
             cell_texts = _instruction_cell_texts(element)
             cell_count = max(1, len(cell_texts))
-            opcode_w = min(CELL_W - 10, box_w)
+            opcode_w = min(CELL_W if full_grid else CELL_W - 10, box_w)
             operand_count = max(0, cell_count - 1)
             operand_w = (box_w - opcode_w) / operand_count if operand_count else 0
-            lines.extend(
-                [
+            if margin:
+                lines.extend([
                     f'<line class="wire" x1="{cell_left}" y1="{y}" x2="{box_left}" y2="{y}" />',
                     f'<line class="wire" x1="{box_right}" y1="{y}" x2="{cell_right}" y2="{y}" />',
-                    f'<rect class="box" x="{box_left}" y="{box_top}" width="{box_w}" height="{box_h}" rx="2" />',
-                    f'<rect class="opcode-cell" x="{box_left}" y="{box_top}" width="{opcode_w}" height="{box_h}" />',
-                ]
-            )
+                ])
+            curve = 0 if full_grid else 2
+            opcode_style = ' style="fill:url(#paper-opcode)"' if full_grid else ""
+            box_meta = f' data-opcode="{html.escape(opcode, quote=True)}"' if full_grid else ""
+            lines.extend([
+                f'<rect class="box" x="{box_left}" y="{box_top}" width="{box_w}" height="{box_h}" rx="{curve}"{box_meta} />',
+                f'<rect class="opcode-cell" x="{box_left}" y="{box_top}" width="{opcode_w}" height="{box_h}"{opcode_style} />',
+            ])
             if operand_count:
                 lines.append(f'<line class="box-separator" x1="{box_left + opcode_w}" y1="{box_top}" x2="{box_left + opcode_w}" y2="{box_top + box_h}" />')
             for index in range(1, operand_count):
@@ -345,24 +521,38 @@ def _svg_rung(layout: dict[str, Any], y_offset: int) -> list[str]:
             for index, item in enumerate(cell_texts):
                 tx = box_left + opcode_w / 2 if index == 0 else box_left + opcode_w + operand_w * (index - 1) + operand_w / 2
                 if index == 0:
-                    lines.append(f'<text class="opcode-label" x="{tx}" y="{y}" dominant-baseline="middle">{html.escape(_text(item, 16))}</text>')
+                    yy = box_top + box_h / 2 if comment_mode == "on" else y
+                    lines.append(f'<text class="opcode-label" x="{tx}" y="{yy}" dominant-baseline="middle">{html.escape(_text(item, 16))}</text>')
+                elif comment_mode == "on":
+                    lines.append(f'<text class="operand-label" x="{tx}" y="{box_top + PAPER_COMMENT_LABEL_Y}">{html.escape(_text(item, 16))}</text>')
                 else:
-                    lines.append(f'<text class="operand-label" x="{tx}" y="{box_top + 15}" dominant-baseline="middle">{html.escape(_text(item, 16))}</text>')
+                    yy = y if edit_mov else box_top + 15
+                    lines.append(f'<text class="operand-label" x="{tx}" y="{yy}" dominant-baseline="middle">{html.escape(_text(item, 16))}</text>')
             for index, row in enumerate(element.get("operand_comments", []), start=1):
                 if index >= cell_count:
                     continue
-                tx = box_left + opcode_w + operand_w * (index - 1) + operand_w / 2
-                for line_index, value in enumerate(_comment_lines(str(row.get("comment") or ""))):
-                    lines.append(f'<text class="comment" x="{tx}" y="{box_top + 35 + line_index * 11}">{html.escape(value)}</text>')
+                raw = str(row.get("comment") or "")
+                left = box_left + opcode_w + operand_w * (index - 1)
+                if comment_mode == "on":
+                    lines.extend(_paper_comment_svg(raw, left, box_top, operand_w, box_h, PAPER_COMMENT_LINE_Y, comment_lines))
+                elif comment_mode == "legacy":
+                    tx = left + operand_w / 2
+                    for line_index, value in enumerate(_comment_lines(raw)):
+                        lines.append(f'<text class="comment" x="{tx}" y="{box_top + 35 + line_index * 11}">{html.escape(value)}</text>')
             comment = ""
-        if comment:
+        if comment and comment_mode == "on":
+            raw = str(element.get("comment") or "")
+            row_top = top + grid_y * pitch
+            lines.extend(_paper_comment_svg(raw, cell_left, row_top, CELL_W, pitch, PAPER_COMMENT_WIRE_Y + 54, comment_lines))
+        elif comment and comment_mode == "legacy":
             for line_index, value in enumerate(_comment_lines(str(element.get("comment") or ""))):
                 lines.append(f'<text class="comment" x="{x}" y="{y + 31 + line_index * 13}">{html.escape(value)}</text>')
     for fold in layout.get("folds", []):
         label = html.escape(str(fold["label"]) + " →")
         for outgoing, row_y in ((True, fold["from_y"]), (False, fold["to_y"])):
             cell_x = width - 1 if outgoing else 0
-            x, y = _cell_center(cell_x, row_y, y_offset)
+            x = _boundary_x(cell_x) + CELL_W // 2
+            y = cy(int(row_y))
             # A marker is a wire terminal, with a gap to the nearby power rail.
             x1 = _boundary_x(cell_x) if outgoing else x + CELL_W // 3
             x2 = x - CELL_W // 3 if outgoing else _boundary_x(1)
@@ -371,14 +561,85 @@ def _svg_rung(layout: dict[str, Any], y_offset: int) -> list[str]:
     return [line for line in lines if line]
 
 
-def layouts_to_svg(payload: dict[str, Any]) -> str:
+def _trial_pitch(rung: dict[str, Any], *, show_comments: bool = True) -> float:
+    # Comments and instruction/continuation boxes keep their normal room.
+    # The compact value is supported only by the plain contact/coil example.
+    if rung.get("folds") or any(
+        element["kind"] not in {"contact", "coil"} or (
+            show_comments and (element.get("comment") or any(v.get("comment") for v in element.get("operand_comments", [])))
+        )
+        for element in rung["elements"]
+    ):
+        return float(CELL_H)
+    return TRIAL_COMPACT_ROW_H
+
+
+def _trial_grid(width: int, rows: int, top: float, pitch: float) -> list[str]:
+    left, right = _boundary_x(0), _boundary_x(width)
+    bottom = top + rows * pitch
+    lines = [f'<line class="cell-grid" x1="{_boundary_x(i)}" y1="{top}" x2="{_boundary_x(i)}" y2="{bottom}" />'
+             for i in range(1, width)]
+    lines.extend(f'<line class="cell-grid" x1="{left}" y1="{top + j*pitch}" x2="{right}" y2="{top + j*pitch}" />'
+                 for j in range(rows + 1))
+    return lines
+
+
+def layouts_to_svg(
+    payload: dict[str, Any], *, profile: str = "legacy", geometry_profile: str | None = None,
+    device_label_profile: str | None = None, symbol_profile: str | None = None,
+    comments: str | None = None, reserved_comment_lines: int | None = None,
+) -> str:
+    if profile not in SVG_PROFILES:
+        raise ValueError(f"invalid SVG profile: {profile}")
+    paper = profile == "gxworks3-samples"
+    if geometry_profile is None:
+        geometry_profile = "official-samples" if paper else "legacy"
+    if device_label_profile is None:
+        device_label_profile = "training" if paper else "legacy"
+    if symbol_profile is None:
+        symbol_profile = "official-samples" if paper else "legacy"
+    if comments is None:
+        comments = "on" if paper else "legacy"
+    if comments not in COMMENT_MODES:
+        raise ValueError(f"invalid SVG comment mode: {comments}")
+    if reserved_comment_lines is not None and (comments != "on" or not 1 <= reserved_comment_lines <= PAPER_COMMENT_MAX_LINES):
+        raise ValueError("reserved comment lines require comments=on and a value from 1 to 3")
+    comment_lines = PAPER_COMMENT_MAX_LINES if reserved_comment_lines is None else reserved_comment_lines
+    if geometry_profile not in GEOMETRY_PROFILES:
+        raise ValueError(f"invalid geometry profile: {geometry_profile}")
+    if device_label_profile not in DEVICE_LABEL_PROFILES:
+        raise ValueError(f"invalid device-label profile: {device_label_profile}")
+    if symbol_profile not in SYMBOL_PROFILES:
+        raise ValueError(f"invalid symbol profile: {symbol_profile}")
     rungs = list(payload["rungs"])
-    rung_heights = [max(1, int(rung["dim"]["height"])) * CELL_H + ROW_PAD_Y * 2 for rung in rungs]
+    compact_geometry = geometry_profile == "official-samples"
+    cells = [max(1, int(rung["dim"]["height"])) for rung in rungs]
+    if comments == "on":
+        pitch = round(PAPER_COMMENT_ROW_H - (PAPER_COMMENT_MAX_LINES - comment_lines) * PAPER_COMMENT_LINE_H, 2)
+        pitches = [pitch] * len(rungs)
+    else:
+        pitches = [_trial_pitch(rung, show_comments=comments != "off") if compact_geometry else CELL_H for rung in rungs]
+    if device_label_profile == "i182" and (
+        comments == "on" or cells != [1] or _trial_pitch(rungs[0], show_comments=comments != "off") != TRIAL_COMPACT_ROW_H
+        or not rungs[0]["elements"]
+    ):
+        raise ValueError("i182 device-label profile requires exactly one unannotated contact/coil row")
+
+    rung_heights = [n * h + (0 if compact_geometry else 2 * ROW_PAD_Y) for n, h in zip(cells, pitches)]
     max_width = max([1, *[int(rung["dim"]["width"]) for rung in rungs]])
-    svg_width = RAIL_PAD * 2 + max_width * CELL_W
-    svg_height = max(120, sum(rung_heights) + 28)
+    svg_width = (TRIAL_LABEL_GUTTER if compact_geometry else 0) + RAIL_PAD * 2 + max_width * CELL_W
+    # i182 has a high label. Add canvas headroom for font-fallback ascenders;
+    # rail and diagram coordinates do not move.
+    top_view = -6 if device_label_profile == "i182" else 0
+    height_pad = 2 * ROW_PAD_Y if compact_geometry else 28
+    svg_height = max(120, math.ceil(sum(rung_heights)) + height_pad) - top_view
+    geometry_css = (
+        ".wire,.rail{stroke-width:1.5}.cell-grid{stroke:#c7ced4;stroke-width:0.8;stroke-dasharray:1.49 1.49}"
+        if compact_geometry else ""
+    )
+    comment_css = '.paper-device-comment{font:13px Meiryo,Arial,sans-serif;text-anchor:start;fill:#247b38}' if comments == "on" else ""
     parts = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{svg_width}" height="{svg_height}" viewBox="0 0 {svg_width} {svg_height}">',
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{svg_width}" height="{svg_height}" viewBox="0 {top_view} {svg_width} {svg_height}">',
         "<defs>",
         '<linearGradient id="gx3-opcode" x1="0" y1="0" x2="0" y2="1">',
         '<stop offset="0%" stop-color="#f8f9fb" />',
@@ -387,16 +648,39 @@ def layouts_to_svg(payload: dict[str, Any]) -> str:
         "</linearGradient>",
         "</defs>",
         "<style>",
-        ".bg{fill:#fbfcfd}.rung-bg{fill:#fff}.rail,.wire{stroke:#202832;stroke-width:2.4;stroke-linecap:square}.symbol{fill:#fff;stroke:#202832;stroke-width:2}.mark{stroke:#202832;stroke-width:1.8}.mark-head{fill:none;stroke:#202832;stroke-width:1.8;stroke-linejoin:round}.box{fill:#fff;stroke:#202832;stroke-width:1.8}.opcode-cell{fill:url(#gx3-opcode);stroke:none}.box-separator{stroke:#9aa4b1;stroke-width:1}.label{font:13px Consolas,Meiryo,sans-serif;text-anchor:middle;fill:#0f1720}.opcode-label{font:13px Meiryo,Arial,sans-serif;text-anchor:middle;fill:#1d2630}.operand-label{font:12px Consolas,Meiryo,sans-serif;text-anchor:middle;fill:#111827}.comment{font:9px Meiryo,Arial,sans-serif;text-anchor:middle;fill:#14833b}.fold-label{font:12px Consolas,Meiryo,sans-serif;text-anchor:middle;fill:#202832}.pos{font:12px Meiryo,Arial,sans-serif;fill:#53606f}",
+        ".bg{fill:#fbfcfd}.rung-bg{fill:#fff}.rail,.wire{stroke:#202832;stroke-width:2.4;stroke-linecap:square}"
+        + geometry_css
+        + ".symbol{fill:#fff;stroke:#202832;stroke-width:2}.mark{stroke:#202832;stroke-width:1.8}.mark-head{fill:none;stroke:#202832;stroke-width:1.8;stroke-linejoin:round}.box{fill:#fff;stroke:#202832;stroke-width:1.8}.opcode-cell{fill:url(#gx3-opcode);stroke:none}.box-separator{stroke:#9aa4b1;stroke-width:1}.label{font:13px Consolas,Meiryo,sans-serif;text-anchor:middle;fill:#0f1720}.opcode-label{font:13px Meiryo,Arial,sans-serif;text-anchor:middle;fill:#1d2630}.operand-label{font:12px Consolas,Meiryo,sans-serif;text-anchor:middle;fill:#111827}.comment{font:9px Meiryo,Arial,sans-serif;text-anchor:middle;fill:#14833b}.fold-label{font:12px Consolas,Meiryo,sans-serif;text-anchor:middle;fill:#202832}.pos{font:12px Meiryo,Arial,sans-serif;fill:#53606f}"
+        + comment_css,
         "</style>",
-        f'<rect class="bg" x="0" y="0" width="{svg_width}" height="{svg_height}" />',
+        f'<rect class="bg" x="0" y="{top_view}" width="{svg_width}" height="{svg_height}" />',
     ]
-    offset = 0
-    for rung, height in zip(rungs, rung_heights):
+    if symbol_profile == "official-samples":
+        at = parts.index("</defs>")
+        parts[at:at] = [
+            '<linearGradient id="paper-opcode" x1="0" y1="0" x2="0" y2="1">',
+            '<stop offset="0%" stop-color="#f2f2f2" />',
+            '<stop offset="50%" stop-color="#bfbfbf" />',
+            '<stop offset="100%" stop-color="#878787" />',
+            "</linearGradient>",
+        ]
+    offset = float(ROW_PAD_Y) if compact_geometry else 0
+    for rung, rows, pitch, height in zip(rungs, cells, pitches, rung_heights):
         pos = html.escape(str(rung.get("pos", "")))
-        parts.append(f'<rect class="rung-bg" x="0" y="{offset}" width="{svg_width}" height="{height - 10}" />')
-        parts.append(f'<text class="pos" x="8" y="{offset + 16}">step {html.escape(str(rung.get("step"))) if rung.get("step") is not None else "?"} · pos {pos}</text>')
-        parts.extend(_svg_rung(rung, offset))
+        bg_h = height if compact_geometry else height - 10
+        pos_y = offset + (pitch / 2 if compact_geometry else 16)
+        parts.append(f'<rect class="rung-bg" x="0" y="{offset}" width="{svg_width}" height="{bg_h}" />')
+        parts.append(f'<text class="pos" x="8" y="{pos_y}">step {html.escape(str(rung.get("step"))) if rung.get("step") is not None else "?"} · pos {pos}</text>')
+        if compact_geometry:
+            parts.append(f'<g transform="translate({TRIAL_LABEL_GUTTER} 0)">')
+            parts.extend(_trial_grid(int(rung["dim"]["width"]), rows, offset, pitch))
+        parts.extend(_svg_rung(
+            rung, offset, pitch=pitch, top_pad=0.0 if compact_geometry else ROW_PAD_Y,
+            compact_geometry=compact_geometry, device_label_profile=device_label_profile,
+            symbol_profile=symbol_profile, comment_mode=comments, comment_lines=comment_lines,
+        ))
+        if compact_geometry:
+            parts.append("</g>")
         offset += height
     parts.append("</svg>")
     return "\n".join(parts)
@@ -487,6 +771,30 @@ def build_parser(*, svg_only: bool = False) -> argparse.ArgumentParser:
         "--format", choices=["svg"] if svg_only else ["json", "svg"],
         default="svg" if svg_only else "json", help="output format (default: %(default)s)",
     )
+    parser.add_argument(
+        "--svg-profile", choices=SVG_PROFILES,
+        help="SVG style: GX Works3 published-sample style by default (device comments on; three lines reserved); legacy keeps the old rendering",
+    )
+    parser.add_argument(
+        "--svg-comments", choices=COMMENT_MODES,
+        help="SVG device comments: on by default in GX Works3 style; off hides them and compacts rows",
+    )
+    parser.add_argument(
+        "--svg-comment-lines", type=int, choices=range(1, PAPER_COMMENT_MAX_LINES + 1),
+        help="reserved comment rows (1 to 3, default: 3 with comments on)",
+    )
+    parser.add_argument(
+        "--svg-geometry-profile", choices=GEOMETRY_PROFILES,
+        help="opt-in grid and contact/coil geometry estimated from published examples",
+    )
+    parser.add_argument(
+        "--svg-device-label-profile", choices=DEVICE_LABEL_PROFILES,
+        help="opt-in optical label geometry trial (training, or i182 for a single plain row)",
+    )
+    parser.add_argument(
+        "--svg-symbol-profile", choices=SYMBOL_PROFILES,
+        help="opt-in symbol and instruction-frame trial using published examples",
+    )
     parser.add_argument("-o", "--output", help="write output to file")
     return parser
 
@@ -494,11 +802,23 @@ def build_parser(*, svg_only: bool = False) -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None, *, svg_only: bool = False) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
-    args = build_parser(svg_only=svg_only).parse_args(argv)
+    parser = build_parser(svg_only=svg_only)
+    args = parser.parse_args(argv)
+    profiles = (args.svg_profile, args.svg_geometry_profile, args.svg_device_label_profile,
+                args.svg_symbol_profile, args.svg_comments)
+    if args.format != "svg" and (args.svg_comment_lines is not None or any(p not in (None, "legacy") for p in profiles)):
+        parser.error("SVG rendering profiles apply only to SVG")
     root = resolve_project_root(args.root)
     payload = build_layout_payload(root, args.program, _parse_pos_range(args.pos_range), args.device)
     if args.format == "svg":
-        text = layouts_to_svg(payload)
+        try:
+            text = layouts_to_svg(
+                payload, profile=args.svg_profile or DEFAULT_SVG_EXPORT_PROFILE, geometry_profile=args.svg_geometry_profile,
+                device_label_profile=args.svg_device_label_profile, symbol_profile=args.svg_symbol_profile,
+                comments=args.svg_comments, reserved_comment_lines=args.svg_comment_lines,
+            )
+        except ValueError as exc:
+            parser.error(str(exc))
     else:
         text = json.dumps(payload, ensure_ascii=False, indent=2)
     if args.output:

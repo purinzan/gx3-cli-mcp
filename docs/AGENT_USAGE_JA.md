@@ -25,6 +25,9 @@ Codex、Claude Code、Cursor などの AI エージェントから使う場合�
 PyPI v0.3.0 では `gx3-cli ladder-layout PROGRAM --root project.gx3 --format svg -o ladder.svg` で画像を保存します。
 PyPI v0.4.0 からは、専用ツール `gx3_ladder_export_svg` を使います。
 CLIでは `gx3-cli ladder-export-svg PROGRAM --root project.gx3 -o ladder.svg` です。
+現行ソースのSVGは公開資料を参考にした表示で、デバイスコメントを3行分予約して表示します。
+コメントを隠して図を短くするにはCLIで `--svg-comments off`、MCPで `"comments":"off"` を指定します。
+旧来の図はCLIの `--svg-profile legacy`、MCPの `"profile":"legacy"` で選べます。
 TXTで結線を説明する場合は、以下の手順を使います。
 
 回路の結線を説明するときは、`ladder-print` の出力、または `ladder-diagram` の
