@@ -231,7 +231,21 @@ def run_python_script(script: str, args: list[str], root: str | None = None) -> 
         from gx3cli.gx3_mcp_fs_guard import guard_installed
         if not guard_installed():
             raise RuntimeError("MCP subprocess guard is not installed")
-        return run_module_in_process(module_name, args)
+        if not root:
+            return run_module_in_process(module_name, args)
+        env = python_env(root)
+        keys = (ROOT_ENV, LEGACY_ROOT_ENV)
+        previous = {key: os.environ.get(key) for key in keys}
+        try:
+            for key in keys:
+                os.environ[key] = env[key]
+            return run_module_in_process(module_name, args)
+        finally:
+            for key, value in previous.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
     completed = subprocess.run(
         [sys.executable, "-m", f"{PACKAGE}.{module_name}", *args],
         env=python_env(root),

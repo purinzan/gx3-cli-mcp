@@ -624,7 +624,12 @@ def logic_condition_record(
     classes: list[str] = []
     comment = ""
     try:
-        dev_type, number = parse_device(device)
+        ref_type = ref.get("device_type")
+        ref_number = ref.get("number")
+        if ref_type in DEVICE_TYPE_BASE and isinstance(ref_number, int):
+            dev_type, number = ref_type, ref_number
+        else:
+            dev_type, number = parse_device(device)
         comment = comment_for_device(dev_type, number, comments)
         if role in CONTACT_ROLES:
             fake = DeviceOcc(
