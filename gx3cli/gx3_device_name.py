@@ -159,6 +159,19 @@ def parse_device_name(text: str) -> tuple[str, int]:
     return parsed
 
 
+def qualified_device(device: str, detail: str) -> str:
+    """Keep address modifiers in trace keys without changing xref bases."""
+    if split_device(device) is None:
+        return device
+    index = re.search(r"\b(ZZ?\d+) indexed\b", detail)
+    bit = re.search(r"\bbit=K?(\d+)\b", detail)
+    if index:
+        device += index[1]
+    if bit and int(bit[1]) < 16:
+        device += f".{int(bit[1]):X}"
+    return "@" + device if "indirect" in detail else device
+
+
 def canonical_device(text: str) -> str:
     """Rewrite a user-typed device into its canonical spelling.
 

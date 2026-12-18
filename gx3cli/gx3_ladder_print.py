@@ -231,6 +231,8 @@ class Op:
         self.is_string = is_string
 
     def opcode_text(self) -> str:
+        if self.role == "EG" and self.ct_code in {"p", "f"}:
+            return "EGP" if self.ct_code == "p" else "EGF"
         return instruction_opcode(self.role, self.is_32bit, self.is_string)
 
     @property

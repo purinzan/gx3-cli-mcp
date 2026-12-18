@@ -29,7 +29,7 @@ from gx3cli.extract_gx3_extended_instruction_knowledge import (
 )
 from gx3cli.gx3_intermediate_tool import RowSyntax, parse_row_syntax, row_syntax
 from gx3cli.gx3_operand_parse import CONST_VALUE_RE, M_CONST_MOD_RE, parse_operands
-from gx3cli.gx3_operand_display import apply_operand_modifiers
+from gx3cli.gx3_operand_display import apply_operand_modifiers, instruction_opcode
 
 from gx3cli.extract_gx3_extended_instruction_knowledge import LABEL_DEVICE_TYPE, LABEL_TOKEN_PREFIX
 from gx3cli.gx3_instruction_table import (
@@ -139,6 +139,7 @@ class ArgOcc:
     # One digit-specified transfer element covers this many bit devices.
     # Kept per operand: the other operand may be a word or a different digit.
     digit_width: int = 1
+    relative_span: int | None = None
 
 
 @dataclass
@@ -316,7 +317,12 @@ def parse_row_operations(data: str, labels: LabelResolver | None = None, *, synt
         span, span_basis = block_span(hop.op, raw_args)
         source_runs = source_run_indices(hop.op, len(raw_args)) if span != 1 else set()
         physical_spans, physical_span_basis = counted_operand_spans(hop.op, raw_args)
-        widths = operand_widths(hop.op, len(raw_args))
+        # LDDB can store the operator without its D prefix. Resolve it
+        # from the first input type, never from the destination width.
+        typed = instruction_opcode(hop.op, bool(re.search(r"as=\[as\{vt=A32", element)))
+        if typed in {"D=", "D<>", "D<", "D>", "D<=", "D>="}:
+            typed = "LD" + typed
+        widths = operand_widths(typed, len(raw_args)) or operand_widths(hop.op, len(raw_args))
         for a in occ:
             apply_operand_width(a, widths)
             if a.is_index_register:
@@ -331,6 +337,13 @@ def parse_row_operations(data: str, labels: LabelResolver | None = None, *, synt
             # shift amount, and DFMOV already has its documented count unit.
             unit = a.digit_width if base_opcode(hop.op) in {"BMOV", "FMOV"} else 1
             operand_span = span * unit
+            if indexed and base_opcode(hop.op) in {"BMOV", "BMOVL", "FMOV", "DFMOV"} and (
+                a.arg_index in source_runs or a.arg_index in (wset or ())
+            ):
+                # Keep a relative count separate from the physical range.
+                # Xref must not expand ZR100Z8 into fixed addresses ZR100..105.
+                a.relative_span = operand_span
+                a.detail += f"; relative_span={operand_span}"
             if wset is None:
                 a.access = "ref"
             elif a.arg_index in wset:
