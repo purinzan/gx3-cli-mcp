@@ -62,6 +62,23 @@ For your own project, replace `001_LDDB.db` with its program/POU name or
 LDDB file name, and `demo.gx3` with your `.gx3` file or extracted folder.
 Use `--device M100` or `--pos-range 0-100` to narrow the rungs.
 
+For the current source version, SVG export defaults to a GX Works3
+sample-derived grid and symbol style, with device comments on and three lines
+reserved across all rows. Empty comments do not shrink individual rows.
+Use `--svg-comments off` to hide device comments and reduce diagram height,
+`--svg-comment-lines 1` to reserve only one row, or `--svg-profile legacy`
+to get the previous SVG geometry. These options apply to SVG only.
+The HTML `ladder-report` uses the same default for its embedded ladder
+diagrams and accepts `--svg-comments off` for the pictures without removing
+comments from the device cross-reference.
+The graphics were compared to published Mitsubishi screens: this is not
+a live GX Works3 capture or pixel match. The paired timer example in
+[Mitsubishi's training manual](https://dl.mitsubishielectric.com/dl/fa/document/schooltext/school_text/sh081898eng/sh081898enga.pdf#page=196)
+shows both comment OFF and ON at one native setting, but its dimensions
+differ from this export. The one-line reservation size is a trial, and
+function-block pin layout, statements and notes are not implemented by
+this change.
+
 If you still use v0.3.0, run
 `gx3-cli ladder-layout 001_LDDB.db --root demo.gx3 --format svg -o ladder.svg`.
 Without `--format svg`, `ladder-layout` defaults to coordinate JSON.
@@ -127,6 +144,8 @@ analysis tools and a restricted command runner.
 
 From v0.4.0, use the dedicated `gx3_ladder_export_svg` tool with
 `program`, `root`, and optionally `output`, `device`, or `pos_range`.
+Current source also accepts `comments: "off"`, `comment_lines: 1`, or
+`profile: "legacy"` as separate SVG display options.
 Saved files stay under `GX3_MCP_OUTPUT_DIR` (relative paths start there).
 Use an extracted folder as `root`, or put a `.gx3` archive inside that output
 directory so its extraction cache also stays inside the boundary.

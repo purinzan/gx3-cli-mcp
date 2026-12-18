@@ -23,6 +23,7 @@ from gx3cli.gx3_analysis_state import CHECKED, TRUNCATED
 from gx3cli.gx3_ladder_report import build, render_html
 from gx3cli.gx3_synthetic_project import create_demo_line_project
 from gx3cli.gx3_workspace import prepare
+from test_gx3_cli_root_passthrough import run_cli
 
 
 def a_project(tmp: str) -> tuple[Path, Path, str]:
@@ -176,7 +177,32 @@ def test_every_program_page_lists_the_others() -> None:
                 assert page_name(other) in page, (name, other)
 
 
+def test_report_svg_comments_are_on_and_can_be_hidden_without_changing_the_cross_reference() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        work = Path(tmp)
+        project, xref, program = a_project(tmp)
+        on, off = work / "on.html", work / "off.html"
+        args = ["ladder-report", program, "--root", str(project), "--xref-db", str(xref)]
+        for dst, flags in ((on, []), (off, ["--svg-comments", "off"])):
+            outcome = run_cli(work, [*args, *flags, "-o", str(dst)])
+            assert outcome.returncode == 0, outcome.stdout
+        on_html, off_html = (f.read_text(encoding="utf-8") for f in (on, off))
+        assert 'class="paper-comment-cell"' in on_html and 'class="paper-device-comment"' in on_html
+        assert 'class="paper-comment-cell"' not in off_html and 'class="paper-device-comment"' not in off_html
+        assert ".rung > svg {" in on_html  # Don't override nested comment viewport heights.
+        data = re.compile(r"window\.__REPORT__ = (.*?);</script>", re.DOTALL)
+        assert data.search(on_html).group(1) == data.search(off_html).group(1)
+
+        batch = work / "batch"
+        outcome = run_cli(work, ["ladder-report", "--all", "--root", str(project), "--xref-db", str(xref),
+                                 "--svg-comments", "off", "--out-dir", str(batch)])
+        assert outcome.returncode == 0, outcome.stdout
+        pages = list(batch.glob("*.html"))
+        assert pages and all('class="paper-comment-cell"' not in p.read_text(encoding="utf-8") for p in pages)
+
+
 def main() -> int:
+    test_report_svg_comments_are_on_and_can_be_hidden_without_changing_the_cross_reference()
     test_a_report_carries_its_rungs_and_the_devices_in_them()
     test_every_device_panel_carries_the_project_totals_too()
     test_a_report_that_holds_fewer_rungs_than_the_program_says_so()
