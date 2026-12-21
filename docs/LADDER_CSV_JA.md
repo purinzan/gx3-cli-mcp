@@ -54,3 +54,26 @@ ladder.csv:4  X0 -> BMOV D1 D20 K4
 - [GX Works3 Operating Manual（CSV export/import）](https://dl.mitsubishielectric.com/dl/fa/document/manual/plc/sh081215eng/sh081215engar.pdf)
 - [QnACPU Programming Manual（ANB／ORB）](https://dl.mitsubishielectric.com/dl/fa/document/manual/plc/sh080810eng/sh080810engb.pdf)
 - [QSCPU Programming Manual（MPS／MRD／MPP）](https://www.mitsubishielectric.com/dl/fa/document/manual/plc/sh080628eng/sh080628engd.pdf)
+
+## 保存済みプロジェクトからの出力
+
+```console
+gx3-cli csv-export --root project.gx3 --kind ladder --format analysis --output-dir analysis_csv
+```
+
+解析用の `pointers.csv` はLDDB内のポインタをブロック位置と行番号付きで記録します。
+代入式らしい文字列があると `inline_st.csv` に断片と解析できた参照を記録します。
+コメントや文字列も候補になり、制御構文だけの断片やバイナリに格納されたSTは対象外です。
+
+変換済みPCodeと対応する図面があり、未登録の命令IDを検出した場合は
+`unknown_instructions.csv` にフレーム位置、命令ID、フラグ、パルス、オペランドと
+同じ引数を持つ図面要素の候補を記録します。候補が1件でも命令の意味は未確定です。
+変換前の編集や古い変換結果があると図面と一致しない場合があります。
+これらの候補がある場合、マニフェストの状態は `partial` です。
+標準形式の出力では未登録命令やポインタの不一致を検出すると停止します。
+
+ビット指定を含む依存関係の調査では、例えば `W2001.1` は同じビットとワード全体への書き込みを含みます。
+`W2001` の検索は各ビットへの書き込みも含みます。
+Z修飾付きブロック転送では、既知の相対転送長を `relative_span` に残します。
+絶対アドレスは実行時のインデックス値に依存します。
+旧版のxrefデータベースは `gx3-cli xref build --root project.gx3` で再構築します。
