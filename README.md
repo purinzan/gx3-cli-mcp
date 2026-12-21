@@ -7,7 +7,7 @@
 [![PyPI](https://img.shields.io/pypi/v/gx3-cli-mcp)](https://pypi.org/project/gx3-cli-mcp/)
 [![Python](https://img.shields.io/pypi/pyversions/gx3-cli-mcp)](https://pypi.org/project/gx3-cli-mcp/)
 [![CI](https://github.com/purinzan/gx3-cli-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/purinzan/gx3-cli-mcp/actions/workflows/ci.yml)
-[![License](https://img.shields.io/badge/license-source--available-blue)](LICENSE.txt)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE.txt)
 [![gx3-cli-mcp MCP server](https://glama.ai/mcp/servers/purinzan/gx3-cli-mcp/badges/score.svg)](https://glama.ai/mcp/servers/purinzan/gx3-cli-mcp)
 
 **Analyze GX Works3 projects and export ladder diagrams as SVG, without opening GX Works3.**
@@ -205,17 +205,9 @@ Current query-by-query status and remaining acceptance work for #153: [解析契
 
 ## License
 
-**Source-available, not open source.** Full terms in
-[LICENSE.txt](LICENSE.txt); this is a summary and the license text governs.
+Licensed under [Apache License 2.0](LICENSE.txt).
 
-You **may** read the source and run it for evaluation and internal work,
-including inside a company. You **may not** redistribute it, host it as a
-service, or ship it in a paid product without written permission. There is no
-licence key, activation or paid plan.
-
-日本語: 社内での評価・業務利用は許諾されています。禁止しているのは再配布、
-SaaS 提供、有償製品への組み込みです。実行にライセンスキーや課金は不要です。
-商用利用の相談は Issue からどうぞ。
+The tool is advisory and does not certify PLC or machine safety. Verify results in the official engineering environment before acting on them. This license does not grant rights to third-party software or project files.
 
 ## Listed on Glama
 

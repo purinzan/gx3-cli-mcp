@@ -27,7 +27,7 @@
 - Console scripts: `gx3-cli` (command line) and `gx3-mcp-server` (stdio MCP server).
 - Everything runs locally. The tool has no license token, no paid plan, and no reason to make network requests.
 - A synthetic project generator (`gx3-cli synthetic-project line.gx3 --profile demo-line`) builds a fictional production line, so the tool can be evaluated and bugs reproduced without sharing confidential project data.
-- Source-available proprietary licence: internal evaluation and company use are permitted; redistribution, hosting as a service and inclusion in paid products are not.
+- Apache License 2.0; see LICENSE.txt. Third-party software and project data are not relicensed.
 
 ## Docs
 

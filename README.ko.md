@@ -7,7 +7,7 @@
 [![PyPI](https://img.shields.io/pypi/v/gx3-cli-mcp)](https://pypi.org/project/gx3-cli-mcp/)
 [![Python](https://img.shields.io/pypi/pyversions/gx3-cli-mcp)](https://pypi.org/project/gx3-cli-mcp/)
 [![CI](https://github.com/purinzan/gx3-cli-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/purinzan/gx3-cli-mcp/actions/workflows/ci.yml)
-[![License](https://img.shields.io/badge/license-source--available-blue)](LICENSE.txt)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE.txt)
 [![gx3-cli-mcp MCP server](https://glama.ai/mcp/servers/purinzan/gx3-cli-mcp/badges/score.svg)](https://glama.ai/mcp/servers/purinzan/gx3-cli-mcp)
 
 **GX Works3를 열지 않고도 코일이 ON이 되지 않는 이유를 알아보세요.**
@@ -154,13 +154,9 @@ CLI에서만 사용할 수 있고 연결 매개변수를 명시해야 합니다.
 
 ## 라이선스
 
-**소스 코드를 열람할 수 있는 소프트웨어이며, 오픈 소스는 아닙니다.** 전체 조건은
-[LICENSE.txt](LICENSE.txt)에 있습니다. 이 절은 요약이며 라이선스 본문이 우선합니다.
+이 프로젝트는 [Apache License 2.0](LICENSE.txt)을 따릅니다.
 
-소스 코드를 읽고 평가 및 내부 업무를 위해 실행하는 것은 **허용됩니다**. 회사 내부 사용도 포함됩니다.
-서면 허가 없이 재배포하거나, 서비스로 호스팅하거나, 유료 제품에 포함하는 것은 **허용되지 않습니다**.
-라이선스 키, 활성화 절차, 유료 요금제는 없습니다.
-상업적 이용에 관한 문의는 Issue로 남겨 주세요.
+분석 결과는 참고용이며 PLC 또는 설비의 안전을 인증하지 않습니다. 적용 전에 공식 엔지니어링 환경에서 검증하십시오. 이 라이선스는 제3자 소프트웨어나 프로젝트 파일에 대한 권리를 부여하지 않습니다.
 
 ## Glama 등재
 
