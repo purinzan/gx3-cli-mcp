@@ -304,6 +304,7 @@
 - `gx3cli/gx3_native_csv.py`: RCPUの保存命令列・StepInfo・回路図の照合とGX Works3 CSV行への復号。未知形式は拒否。
 - `tests/test_gx3_csv_evidence.py` で、未登録命令の候補、ポインタ、インラインST候補を解析用CSVで検証する。
 - `tests/test_gx3_qualified_operands.py` で、比較幅、相対転送長、エッジ、SWとビット指定を検証する。
+- `tests/test_codex_review_regressions.py` で、プロジェクトルートの引き継ぎとワード内ビットの通信情報を検証する。
 - `tests/test_gx3_native_csv.py`: 合成アーカイブからCLI経由の命令CSV出力、ステップ・分岐・修飾子・不一致時の出力中止を検査。
 
 
