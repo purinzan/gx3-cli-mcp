@@ -7,7 +7,7 @@
 [![PyPI](https://img.shields.io/pypi/v/gx3-cli-mcp)](https://pypi.org/project/gx3-cli-mcp/)
 [![Python](https://img.shields.io/pypi/pyversions/gx3-cli-mcp)](https://pypi.org/project/gx3-cli-mcp/)
 [![CI](https://github.com/purinzan/gx3-cli-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/purinzan/gx3-cli-mcp/actions/workflows/ci.yml)
-[![License](https://img.shields.io/badge/license-source--available-blue)](LICENSE.txt)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE.txt)
 [![gx3-cli-mcp MCP server](https://glama.ai/mcp/servers/purinzan/gx3-cli-mcp/badges/score.svg)](https://glama.ai/mcp/servers/purinzan/gx3-cli-mcp)
 
 **不用打开 GX Works3，也能查清楚线圈为什么不导通。**
@@ -153,14 +153,9 @@ Agent 技能：[现有工程审计](skills/gx3-existing-project-audit/SKILL.md)
 
 ## 许可
 
-**源码可见，但不是开源软件。** 完整条款见 [LICENSE.txt](LICENSE.txt)；
-本节只是摘要，以许可证正文为准。
+本项目采用 [Apache License 2.0](LICENSE.txt)。
 
-你**可以**阅读源码，并将其用于评估和内部工作，包括在公司内部使用。
-你**不可以**在未获得书面许可的情况下重新分发它、将其作为服务托管，
-或将其打包进付费产品。不存在许可证密钥、激活流程或付费套餐。
-
-商用相关的咨询，欢迎通过 Issue 提出。
+分析结果仅供参考，不构成对 PLC 或设备安全的认证。使用结果前，请在正式工程环境中验证。本许可证不授予第三方软件或项目文件的相关权利。
 
 ## 收录于 Glama
 

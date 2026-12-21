@@ -7,7 +7,7 @@
 [![PyPI](https://img.shields.io/pypi/v/gx3-cli-mcp)](https://pypi.org/project/gx3-cli-mcp/)
 [![Python](https://img.shields.io/pypi/pyversions/gx3-cli-mcp)](https://pypi.org/project/gx3-cli-mcp/)
 [![CI](https://github.com/purinzan/gx3-cli-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/purinzan/gx3-cli-mcp/actions/workflows/ci.yml)
-[![License](https://img.shields.io/badge/license-source--available-blue)](LICENSE.txt)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE.txt)
 [![gx3-cli-mcp MCP server](https://glama.ai/mcp/servers/purinzan/gx3-cli-mcp/badges/score.svg)](https://glama.ai/mcp/servers/purinzan/gx3-cli-mcp)
 
 **GX Works3を開かずにプロジェクトを解析し、ラダーをSVG画像へ書き出せます。**
@@ -176,13 +176,9 @@ CLI限定で、接続パラメータを明示した場合にのみ利用でき�
 
 ## ライセンス
 
-**ソースを閲覧できますが、オープンソースではありません。** 完全な条件は
-[LICENSE.txt](LICENSE.txt)にあります。この節は要約であり、ライセンス本文が優先されます。
+[Apache License 2.0](LICENSE.txt)で公開しています。
 
-ソースの閲覧と、評価・社内業務を含む内部利用のための実行は**許可されています**。
-書面による許可なしに再配布したり、サービスとして提供したり、有償製品に組み込んだりすることは
-**許可されていません**。ライセンスキー、アクティベーション、有料プランはありません。
-商用利用についてはIssueからご相談ください。
+解析結果は参考情報であり、PLCや設備の安全を認証するものではありません。適用前に正式なエンジニアリング環境で検証してください。このライセンスは第三者のソフトウェアやプロジェクトファイルに関する権利を付与しません。
 
 ## Glamaへの掲載
 
